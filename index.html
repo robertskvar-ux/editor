@@ -4532,7 +4532,18 @@ button:focus-visible,
     const VIBE_HUES = {dromerig: [280, 175, 300], pulserend: [285, 318, 160], groovy: [165, 140, 45], glinsterend: [180, 300, 55],
                        spanning: [300, 35, 270], euforisch: [310, 45, 160], stuwend: [285, 325, 35]};
     const noBlue = hh => { hh = ((hh % 360) + 360) % 360; return hh > 198 && hh < 255 ? (hh < 226 ? 192 : 266) : hh; };
+    // VASTE KLEUREN: zuivere kleuren, geen rare mengtinten. Rood = drums op de harde momenten, blauw = zang.
+    const FIX = {groen:'#00FF30', cyaan:'#00D8FF', geel:'#FFC800', oranje:'#FF6000', rood:'#FF0000', blauw:'#0030FF', amber:'#FFA000'};
+    const BG_PAIRS = {dromerig: [['cyaan','groen']], pulserend: [['cyaan','groen'], ['groen','geel']], groovy: [['groen','geel'], ['cyaan','groen']],
+                      glinsterend: [['cyaan','geel']], spanning: [['oranje','geel']], euforisch: [['geel','groen'], ['cyaan','groen']], stuwend: [['oranje','geel'], ['cyaan','groen']]};
+    const DRUM_SOFT = {dromerig:'cyaan', pulserend:'cyaan', groovy:'amber', glinsterend:'geel', spanning:'oranje', euforisch:'geel', stuwend:'oranje'};
+    const drumColOf = sec => FIX[(sec.type === 'drop' || sec.type === 'high' || sec.level > 0.72) ? 'rood' : (DRUM_SOFT[sec.vibe] || 'amber')];
     const musicColours = (sec, drift) => {
+      if(o.fixed !== false){
+        const pairs = BG_PAIRS[sec.vibe] || BG_PAIRS.groovy, pr = pairs[(sec.cid || 0) % pairs.length];
+        const A = FIX[pr[0]], B = FIX[pr[1]];
+        return [A, darken(A, 0.45), B, darken(B, 0.45)];
+      }
       const fam = VIBE_HUES[sec.vibe] || VIBE_HUES.groovy, cid = sec.cid || 0;
       let hh = fam[cid % fam.length];
       hh += o.songHue + drift;
@@ -4644,6 +4655,9 @@ button:focus-visible,
       const Cs = coloursFor(sec, byForce ? forceOf(sec, sec.level) : sec.level);
       const t0 = sec.t0, t1 = sec.t1, nb = Math.max(1, sec.bar1 - sec.bar0);
       const energetic = sec.type === 'drop' || sec.type === 'high';
+      // een "drumstuk": hier draait alles om de klappen, dus de achtergrond gaat (bijna) uit -> BOEM ... BOEM ... met echt donker ertussen
+      const secIdx = beatRange(t0, t1), secKick = secIdx.length ? secIdx.reduce((s, i) => s + an.kick[i], 0) / secIdx.length : 0;
+      const drumPart = byMusic && (energetic || (secKick > 0.3 && sec.type !== 'calm'));
       const hitEvery = energetic ? (L === 2 ? 1 : (L === 1 ? 2 : 4)) : 4;
 
       /* ---- Sfeer-laag ---- */
@@ -4680,8 +4694,9 @@ button:focus-visible,
         const props = vibe === 'spanning' ? pickBg(vibe, k, C, x) : pickBg(vibe, bgVariantBase + p, C, x);
         props.bright = vibe === 'spanning' ? Math.round(40 + 45 * q)
                      : Math.round(({dromerig: 22, pulserend: 25, groovy: 40, glinsterend: 40, euforisch: 65, stuwend: sec.type === 'drop' ? 72 : 62})[vibe] + (energetic ? 22 : 36) * lvl);
-        if(LEAD_ON && leadOver(an, pt0, pt1).frac > 0.5) props.bright = Math.round(props.bright * 0.75);   // zang = begeleiding iets zachter
+        if(LEAD_ON && leadOver(an, pt0, pt1).frac > 0.5) props.bright = Math.round(props.bright * (byMusic ? 0.45 : 0.75));   // zang = begeleiding zachter
         props.react = o.pulse ? (vibe === 'dromerig' ? 55 : 100) : 0;   // de achtergrond leeft mee met elk geluidje
+        if(drumPart){ props.bright = Math.round(props.bright * 0.12); props.react = 0; }
         { let cov = 0; SUS.forEach(s => { cov += Math.max(0, Math.min(pt1, s.t1) - Math.max(pt0, s.t0)); });
           if(cov > 0.5 * (pt1 - pt0)) props.bright = Math.round(props.bright * 0.6); }   // de bmmm-gloed neemt het over
         props.reverse = p % 2 === 1;
@@ -4737,10 +4752,7 @@ button:focus-visible,
           const c = heatColor(HEAT, f);
           return an.hiB && an.hiB[i] > 0.75 ? lighten(c, 0.15) : c;
         }
-        if(byMusic){                                   // drums = rood (iets donkerder rood als antwoord, oranjerood bij een heldere klap)
-          if(an.hiB && an.hiB[i] > 0.75) return '#FF2A00';
-          return alt ? '#D00008' : '#FF0000';
-        }
+        if(byMusic) return drumColOf(sec);             // vaste drumkleur: rood op de harde momenten
         const ext = [Cs[1], Cs[3], Cs[2], hueShift(Cs[1], 30), hueShift(Cs[3], -30)];
         const c = ext[(i + (alt ? 1 : 0)) % ext.length];
         return an.hiB && an.hiB[i] > 0.75 ? lighten(c, 0.15) : c;
@@ -4748,6 +4760,11 @@ button:focus-visible,
       // snare: licht aan de randen (antwoord op de kick in het midden)
       let grpNo = 0;
       const GRP = () => sec.t0 + ':' + (grpNo++);
+      const snareHitFixed = (pri, ts, len, col, bright) => {
+        const g = GRP(), st = G([col, darken(col, 0.7)]);
+        add(pri, 'led-hits', ts, len, {pattern:'gradient', stops: st, bright, zoneFrom: 0, zoneTo: 14, fadeIn: 0.01, fadeOut: len, _grp: g});
+        add(pri, 'led-hits', ts, len, {pattern:'gradient', stops: G([darken(col, 0.7), col]), bright, zoneFrom: 86, zoneTo: 100, fadeIn: 0.01, fadeOut: len, _grp: g});
+      };
       const dimOf = c => darken(c, 0.55);
       // snare: twee lichtjes lopen vanaf de randen naar binnen (de kick heeft het midden)
       const snareHit = (pri, ts, len, col, bright) => {
@@ -4798,6 +4815,31 @@ button:focus-visible,
         else hit(pri, ts, len, col, bright);
       };
       let lastHit = -1, n = 0, prevBarLoud = null;
+      // DRUMS als een stuiterende bal: BOOEEEM ... BOOEEM ... BOOEM ... BOEM ... (elke maat begint hij opnieuw)
+      let chainK = 0;
+      const KTHR = [0.35, 0.22, 0.12][SENS], DC = drumColOf(sec);
+      const drumBeat = (i, ts, kk, sn, dn, next) => {
+        const leadOn = LEAD_ON && (leadAt(an, ts + HIT_LEAD) || {}).on;
+        if(kk > KTHR && !(sec.type === 'calm' && kk < 0.5)){
+          if(dn || (kk > 0.85 && chainK > 2)) chainK = 0;
+          const k = chainK++;
+          const power = Math.min(1, (0.55 + 0.45 * kk) * Math.pow(0.78, k) + (sec.type === 'drop' && k === 0 ? 0.1 : 0));
+          const bright = Math.max(14, Math.round(100 * power * (drumPart ? 1 : 0.75)));
+          const dur = next * Math.max(0.35, 0.9 - 0.13 * k);
+          const w = Math.max(0.3, Math.pow(0.84, k)), g = GRP(), col = DC, stops = G([darken(col, 0.7), col, col, darken(col, 0.7)]);
+          const p = {pattern:'gradient', stops, bright, fadeIn: 0.01, fadeOut: dur * 0.95};
+          if(leadOn){        // de zang heeft het midden: de bal stuitert aan de randen
+            const e = Math.round(32 * w);
+            add(60 + 25 * power, 'led-hits', ts, dur, Object.assign({}, p, {zoneFrom: 0, zoneTo: e, _grp: g}));
+            add(60 + 25 * power, 'led-hits', ts, dur, Object.assign({}, p, {zoneFrom: 100 - e, zoneTo: 100, _grp: g}));
+          }else add(60 + 25 * power, 'led-hits', ts, dur, Object.assign({}, p, {zoneFrom: Math.round(50 - 50 * w), zoneTo: Math.round(50 + 50 * w)}));
+          lastHit = beats[i]; n++;
+        }else if(SENS >= 1 && sn > KTHR + 0.15 && !dn){   // snare: korte klap aan de randen, zelfde vaste kleur
+          const d = next * 0.5;
+          snareHitFixed(50 + 20 * sn, ts, d, DC, Math.round((drumPart ? 55 : 40) + 35 * sn));
+          lastHit = beats[i];
+        }
+      };
       const secOff = Math.floor(rnd() * styles.length);
       idx.forEach(i => {
         const ts = beats[i] - HIT_LEAD, kk = an.kick[i], sn = an.snare[i], dn = isDown(i);
@@ -4831,6 +4873,8 @@ button:focus-visible,
           return;
         }
         if(L > 0 && (energetic || vibe === 'groovy') && barInPhrase === phraseBars - 1 && beatInBar > fillFrom) return;
+
+        if(byMusic){ drumBeat(i, ts, kk, sn, dn, next); return; }
 
         // crash bij de start van een nieuwe frase
         if(L > 0 && energetic && inSec > 0 && barInPhrase === 0 && beatInBar === 0){
@@ -4970,8 +5014,40 @@ button:focus-visible,
       chosen.push(e.cue);
     }
     chosen.forEach(c => { c.auto = true; });
+    if(byMusic) leadOwnsItsPlace(chosen);
     noRepeat(chosen, byMusic, byMusic);
     return {cues: chosen, total: all.length, paints};
+  }
+
+  // GEEN KLEUREN DOOR ELKAAR: waar de zang (blauw) brandt, komt geen ander licht op dezelfde plek.
+  // Drums en effecten die tegelijk vallen, worden naar de vrije stukken links en rechts van de zang geschoven.
+  function leadOwnsItsPlace(cues){
+    const leads = cues.filter(c => c.lane === 'led-lead');
+    if(!leads.length) return;
+    const add = [], drop = new Set();
+    cues.forEach(c => {
+      if(!['led-hits', 'led-fx', 'led-x', 'led-bass'].includes(c.lane)) return;
+      const a = c.start, z = c.start + c.dur;
+      let lo = 101, hi = -1;
+      leads.forEach(l => { if(Math.min(z, l.start + l.dur) - Math.max(a, l.start) > 0.25 * c.dur){ lo = Math.min(lo, l.zoneFrom - 6); hi = Math.max(hi, l.zoneTo + 6); } });
+      if(hi < 0 || c.zoneTo <= lo || c.zoneFrom >= hi) return;
+      if(c.pattern === 'paint' || c.pattern === 'strobe'){   // tekeningen beslaan de hele strip: maak er een gewone klap van
+        const cols = c.pattern === 'paint' ? (c.pix || []).filter(x => x && x.toUpperCase() !== PAINT_OFF) : c.stops.map(s => s.c);
+        const col = cols[cols.length >> 1] || cols[0] || '#FF0000';
+        c.pattern = 'gradient'; c.anim = ''; c.pix = undefined; c.stops = [{p:0, c: col}, {p:1, c: darken(col, 0.6)}];
+        c.fadeOut = Math.max(c.fadeOut || 0, c.dur * 0.7);
+      }
+      const L0 = c.zoneFrom, L1 = Math.max(c.zoneFrom, Math.min(c.zoneTo, lo)), R0 = Math.min(c.zoneTo, Math.max(c.zoneFrom, hi)), R1 = c.zoneTo;
+      const left = L1 - L0 >= 6, right = R1 - R0 >= 6;
+      if(!left && !right){ drop.add(c); return; }
+      if(left){ c.zoneFrom = L0; c.zoneTo = L1; }
+      if(right){
+        if(left){ const d = JSON.parse(JSON.stringify(c)); d.id = uid(); d.zoneFrom = R0; d.zoneTo = R1; d.reverse = !c.reverse; add.push(d); }
+        else { c.zoneFrom = R0; c.zoneTo = R1; }
+      }
+    });
+    for(let i = cues.length - 1; i >= 0; i--) if(drop.has(cues[i])) cues.splice(i, 1);
+    cues.push(...add);
   }
 
   // NOOIT MEER DAN 6 KEER HETZELFDE NA ELKAAR
@@ -5079,6 +5155,7 @@ button:focus-visible,
         const pShare = durLeft > 0 ? Math.floor(paintLeft * sc.dur / durLeft) : 0;
         const rnd = rng((strSeed(sc.id) ^ Math.imul(seed, 2654435761)) >>> 0);
         const pal = pickPalette(an, rnd, currentCartridge.autoPalette);
+        if(!currentCartridge.autoV8){ currentCartridge.autoColorMode = 'muziek'; currentCartridge.autoV8 = true; }   // eenmalig naar de nieuwe kleuren
         const lv = currentCartridge.autoLevel === undefined ? 1 : currentCartridge.autoLevel;
         const res = genSongShow(an, sc, pal, rnd, share, pShare, {L: lv, layout: currentCartridge.autoLayout || 'midden', safe: !!currentCartridge.safeLight,
           sens: currentCartridge.autoSens === undefined ? 2 : currentCartridge.autoSens, colorMode: currentCartridge.autoColorMode || 'muziek', heat: currentCartridge.autoHeat || 0,
