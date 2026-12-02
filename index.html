@@ -4697,7 +4697,7 @@ button:focus-visible,
                      : Math.round(({dromerig: 22, pulserend: 25, groovy: 40, glinsterend: 40, euforisch: 65, stuwend: sec.type === 'drop' ? 72 : 62})[vibe] + (energetic ? 22 : 36) * lvl);
         if(LEAD_ON && leadOver(an, pt0, pt1).frac > 0.5) props.bright = Math.round(props.bright * (byMusic ? 0.45 : 0.75));   // zang = begeleiding zachter
         props.react = o.pulse ? (vibe === 'dromerig' ? 55 : 100) : 0;   // de achtergrond leeft mee met elk geluidje
-        if(drumPart){ props.bright = Math.round(props.bright * 0.12); props.react = 0; }
+        if(drumPart){ props.bright = Math.round(props.bright * 0.22); props.react = 0; }
         { let cov = 0; SUS.forEach(s => { cov += Math.max(0, Math.min(pt1, s.t1) - Math.max(pt0, s.t0)); });
           if(cov > 0.5 * (pt1 - pt0)) props.bright = Math.round(props.bright * 0.6); }   // de bmmm-gloed neemt het over
         props.reverse = p % 2 === 1;
@@ -4778,7 +4778,6 @@ button:focus-visible,
         if(inSus(ts + HIT_LEAD)){                     // tijdens een "bmmm": geen hele-strip-flitsen, maar kleine accenten vóór de gloed
           style = ['burst', 'laser', 'collide'][n % 3]; len = Math.min(len, 0.45); bright = Math.round(bright * 0.9);
         }
-        if(byMusic) style = 'bounce';
         const col2 = Cs[2] === col ? Cs[1] : Cs[2];
         if(style === 'bounce'){      // DOEF: als een bal die stuitert. Hard aan, uitdoven tot niets, weer aan maar zwakker, ...
           const Z = [[0, 100], [18, 82], [0, 58], [42, 100]][(Math.floor(n / 8) + cid) % 4];   // elke 2 maten een andere plek
@@ -4809,6 +4808,33 @@ button:focus-visible,
           add(pri, 'led-hits', ts, len, {pattern:'sparkle', stops: G([col, col2]), speed: 95, bright: Math.min(100, bright + 5), fadeOut: len});
         else if(style === 'swirl')   // kleuren die even ronddraaien
           add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'hue', pix: pixGrad([col, col2, col]), speed: 100, bright: Math.round(bright * 0.9), fadeOut: len * 0.7});
+        else if(style === 'wipeout')  // vol aan en dan wegvegen naar één kant
+          add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'wipeout', pix: pixGrad([col, dimOf(col)]), bright, reverse: n % 2 === 1});
+        else if(style === 'twinkle')  // een flits van twinkelende blokjes
+          add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'twinkle', pix: pixBlocks([col, BLACK, col2, BLACK, col, BLACK], 2), speed: 90, bright, fadeOut: len * 0.6});
+        else if(style === 'flicker')  // knetterend vuurtje
+          add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'flicker', pix: pixRadial(col, dimOf(col)), speed: 90, bright, fadeOut: len * 0.7});
+        else if(style === 'breathe')  // zwelt op en weer af vanuit het midden
+          add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'breathe', pix: pixRadial(col, BLACK), speed: spFor(1 / Math.max(0.2, len)), bright});
+        else if(style === 'blinkblocks')  // blokjes die om beurt aan en uit springen
+          add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'blink', pix: pixBlocks([col, BLACK, col2, BLACK], 4), speed: 85, bright, fadeOut: len * 0.4});
+        else if(style === 'zip')      // één snelle streep van links naar rechts (of terug)
+          add(pri, 'led-hits', ts, len, {pattern:'chase', stops: G([col, BLACK]), bright, speed: 100, reverse: n % 2 === 1, fadeOut: len * 0.3});
+        else if(style === 'stack')    // blokjes die zich opstapelen
+          add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'wipein', pix: pixBlocks([col, BLACK, col2, BLACK], 3), bright, reverse: n % 2 === 1, fadeOut: len * 0.3});
+        else if(style === 'comet')    // een komeet met een staart
+          add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'move', pix: pixComet(col, 12), speed: 100, bright, reverse: n % 2 === 1, fadeOut: len * 0.5});
+        else if(style === 'triple'){  // drie vlekjes tegelijk: links, midden, rechts
+          const g = GRP();
+          [[4, 22], [41, 59], [78, 96]].forEach(([a, z], j) => add(pri, 'led-hits', ts, len, {pattern:'gradient', stops: G([dimOf(j === 1 ? col2 : col), j === 1 ? col2 : col, dimOf(j === 1 ? col2 : col)]), bright, zoneFrom: a, zoneTo: z, fadeIn: 0.01, fadeOut: len * 0.8, _grp: g}));
+        }
+        else if(style === 'mirrorwave'){  // twee golven die van het midden naar buiten lopen
+          const g = GRP(), sp = spFor(Math.min(2, 1.5 / Math.max(0.2, len)));
+          add(pri, 'led-hits', ts, len, {pattern:'wave', stops: G([col, BLACK]), speed: sp, bright, zoneFrom: 0, zoneTo: 50, reverse: true, fadeOut: len * 0.8, _grp: g});
+          add(pri, 'led-hits', ts, len, {pattern:'wave', stops: G([col, BLACK]), speed: sp, bright, zoneFrom: 50, zoneTo: 100, fadeOut: len * 0.8, _grp: g});
+        }
+        else if(style === 'strobeburst')  // heel kort snel flikkeren (alleen als veilig licht uit staat)
+          add(pri, 'led-hits', ts, Math.min(len, 0.3), {pattern:'strobe', stops: S1(col), speed: strobeSp(14), bright: Math.round(bright * 0.85)});
         else if(style === 'wide') add(pri, 'led-hits', ts, len, {pattern:'solid', stops: S1(col), bright: Math.round(bright * 0.8), fadeOut: len});
         else if(style === 'pingpong') add(pri, 'led-hits', ts, len, {pattern:'solid', stops: S1(col), bright, zoneFrom: n % 2 ? 50 : 0, zoneTo: n % 2 ? 100 : 50, fadeOut: len});
         else if(style === 'sweep') add(pri, 'led-hits', ts, len, {pattern:'chase', stops: G([lighten(col, 0.2), col]), bright, speed: spFor(1 / len), reverse: n % 2 === 1, zoneFrom: HZ[0] > 0 ? 15 : 0, zoneTo: HZ[0] > 0 ? 85 : 100, fadeOut: len * 0.5});
@@ -4816,28 +4842,23 @@ button:focus-visible,
         else hit(pri, ts, len, col, bright);
       };
       let lastHit = -1, n = 0, prevBarLoud = null;
-      // DRUMS als een stuiterende bal: BOOEEEM ... BOOEEM ... BOOEM ... BOEM ... (elke maat begint hij opnieuw)
-      let chainK = 0;
+      // DRUMS: elke kick krijgt een bewegend effect. Elke frase een ander duo (tel 1 / andere tellen),
+      // uit een grote verzameling, zodat het steeds verandert maar wel bij elkaar past.
       const KTHR = [0.35, 0.22, 0.12][SENS], DC = drumColOf(sec);
-      const drumBeat = (i, ts, kk, sn, dn, next) => {
-        const leadOn = LEAD_ON && (leadAt(an, ts + HIT_LEAD) || {}).on;
+      const POOL = ['burst', 'laser', 'swing', 'collide', 'blocks', 'ripple', 'zip', 'scatter', 'triple', 'mirrorwave', 'comet', 'stack',
+                    'wipeout', 'twinkle', 'blinkblocks', 'flicker', 'breathe', 'sweep', 'pingpong', 'split'].concat(o.safe ? [] : ['strobeburst']);
+      const CALM_POOL = ['breathe', 'ripple', 'swing', 'burst', 'twinkle', 'comet', 'triple'];
+      const pool = drumPart ? POOL : CALM_POOL;
+      const drumBeat = (i, ts, kk, sn, dn, next, phraseNo) => {
         if(kk > KTHR && !(sec.type === 'calm' && kk < 0.5)){
-          if(dn || (kk > 0.85 && chainK > 2)) chainK = 0;
-          const k = chainK++;
-          const power = Math.min(1, (0.55 + 0.45 * kk) * Math.pow(0.78, k) + (sec.type === 'drop' && k === 0 ? 0.1 : 0));
-          const bright = Math.max(14, Math.round(100 * power * (drumPart ? 1 : 0.75)));
-          const dur = next * Math.max(0.35, 0.9 - 0.13 * k);
-          const w = Math.max(0.3, Math.pow(0.84, k)), g = GRP(), col = DC, stops = G([darken(col, 0.7), col, col, darken(col, 0.7)]);
-          const p = {pattern:'gradient', stops, bright, fadeIn: 0.01, fadeOut: dur * 0.95};
-          if(leadOn){        // de zang heeft het midden: de bal stuitert aan de randen
-            const e = Math.round(32 * w);
-            add(60 + 25 * power, 'led-hits', ts, dur, Object.assign({}, p, {zoneFrom: 0, zoneTo: e, _grp: g}));
-            add(60 + 25 * power, 'led-hits', ts, dur, Object.assign({}, p, {zoneFrom: 100 - e, zoneTo: 100, _grp: g}));
-          }else add(60 + 25 * power, 'led-hits', ts, dur, Object.assign({}, p, {zoneFrom: Math.round(50 - 50 * w), zoneTo: Math.round(50 + 50 * w)}));
-          lastHit = beats[i]; n++;
+          const so = phraseNo * 5 + cid * 3 + secOff;
+          const style = dn ? pool[so % pool.length] : pool[(so + 2 + phraseNo % 4) % pool.length];
+          const bright = Math.round(Math.min(100, (drumPart ? 55 : 35) + 40 * kk + (sec.type === 'drop' && dn ? 8 : 0)));
+          styledHit(style, 60 + 25 * kk + (dn ? 5 : 0), ts, next * 0.92, dn ? DC : accentColOf(sec), bright, n++);
+          lastHit = beats[i];
         }else if(SENS >= 1 && sn > KTHR + 0.15 && !dn){   // snare: korte klap aan de randen, zelfde vaste kleur
           const d = next * 0.5;
-          snareHitFixed(50 + 20 * sn, ts, d, accentColOf(sec), Math.round((drumPart ? 55 : 40) + 35 * sn));
+          snareHit(50 + 20 * sn, ts, d * 1.4, accentColOf(sec), Math.round((drumPart ? 55 : 40) + 35 * sn));   // twee lichtjes lopen van de randen naar binnen
           lastHit = beats[i];
         }
       };
@@ -4875,7 +4896,7 @@ button:focus-visible,
         }
         if(L > 0 && (energetic || vibe === 'groovy') && barInPhrase === phraseBars - 1 && beatInBar > fillFrom) return;
 
-        if(byMusic){ drumBeat(i, ts, kk, sn, dn, next); return; }
+        if(byMusic){ drumBeat(i, ts, kk, sn, dn, next, phraseNo); return; }
 
         // crash bij de start van een nieuwe frase
         if(L > 0 && energetic && inSec > 0 && barInPhrase === 0 && beatInBar === 0){
