@@ -4537,6 +4537,7 @@ button:focus-visible,
     const BG_PAIRS = {dromerig: [['cyaan','groen']], pulserend: [['cyaan','groen'], ['groen','geel']], groovy: [['groen','geel'], ['cyaan','groen']],
                       glinsterend: [['cyaan','geel']], spanning: [['oranje','geel']], euforisch: [['geel','groen'], ['cyaan','groen']], stuwend: [['oranje','geel'], ['cyaan','groen']]};
     const DRUM_SOFT = {dromerig:'cyaan', pulserend:'cyaan', groovy:'amber', glinsterend:'geel', spanning:'oranje', euforisch:'geel', stuwend:'oranje'};
+    const accentColOf = sec => FIX[DRUM_SOFT[sec.vibe] || 'amber'];   // alle andere accenten: nooit rood
     const drumColOf = sec => FIX[(sec.type === 'drop' || sec.type === 'high' || sec.level > 0.72) ? 'rood' : (DRUM_SOFT[sec.vibe] || 'amber')];
     const musicColours = (sec, drift) => {
       if(o.fixed !== false){
@@ -4752,7 +4753,7 @@ button:focus-visible,
           const c = heatColor(HEAT, f);
           return an.hiB && an.hiB[i] > 0.75 ? lighten(c, 0.15) : c;
         }
-        if(byMusic) return drumColOf(sec);             // vaste drumkleur: rood op de harde momenten
+        if(byMusic) return accentColOf(sec);           // fills, crashes en effecten: vaste kleur, rood is alleen voor de stuiterende kick
         const ext = [Cs[1], Cs[3], Cs[2], hueShift(Cs[1], 30), hueShift(Cs[3], -30)];
         const c = ext[(i + (alt ? 1 : 0)) % ext.length];
         return an.hiB && an.hiB[i] > 0.75 ? lighten(c, 0.15) : c;
@@ -4836,7 +4837,7 @@ button:focus-visible,
           lastHit = beats[i]; n++;
         }else if(SENS >= 1 && sn > KTHR + 0.15 && !dn){   // snare: korte klap aan de randen, zelfde vaste kleur
           const d = next * 0.5;
-          snareHitFixed(50 + 20 * sn, ts, d, DC, Math.round((drumPart ? 55 : 40) + 35 * sn));
+          snareHitFixed(50 + 20 * sn, ts, d, accentColOf(sec), Math.round((drumPart ? 55 : 40) + 35 * sn));
           lastHit = beats[i];
         }
       };
@@ -4987,7 +4988,7 @@ button:focus-visible,
         for(let i = beats.length - 1; i >= 0 && beats[i] > end - 12; i--) if(an.kick[i] > 0.45 || an.loudB[i] > 0.6){ li = i; break; }
         if(li >= 0 && last){
           const C1 = coloursFor(last, last.level, 0), tl = beats[li], rest = Math.max(1.2, Math.min(4, end - tl));
-          add(96, 'led-fx', tl - HIT_LEAD, rest, {pattern:'paint', anim:'center', pix: pixRadial(byMusic ? '#FF0000' : C1[1], darken(C1[2], 0.3)),
+          add(96, 'led-fx', tl - HIT_LEAD, rest, {pattern:'paint', anim:'center', pix: pixRadial(byMusic ? accentColOf(last) : C1[1], darken(C1[2], 0.3)),
             bright: 95, fadeIn: 0.02, fadeOut: rest * 0.85});
         }
       }
