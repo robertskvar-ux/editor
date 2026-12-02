@@ -4528,14 +4528,17 @@ button:focus-visible,
     const hsvHex = (hh, s, v) => { const c = hsvToRgb(((hh % 360) + 360) % 360 / 360, s, v); return rgbToHex(c[0], c[1], c[2]); };
     const redOK = sec => sec && sec.type === 'drop' && sec.bass > 0.7 && ['techno', 'rock', 'hiphop'].includes(an.style);
     const noRed = (hh, sec) => { hh = ((hh % 360) + 360) % 360; if(redOK(sec)) return hh; if(hh >= 345) return 328; if(hh < 22) return 28; return hh; };
-    const VIBE_HUES = {dromerig: [218, 190, 250], pulserend: [262, 232, 285], groovy: [172, 140, 200], glinsterend: [195, 160, 280],
-                       spanning: [300, 32, 270], euforisch: [305, 42, 185], stuwend: [285, 322, 205]};
+    // rood is voor de drums en blauw voor de zang, dus de achtergrond gebruikt de andere kleuren
+    const VIBE_HUES = {dromerig: [280, 175, 300], pulserend: [285, 318, 160], groovy: [165, 140, 45], glinsterend: [180, 300, 55],
+                       spanning: [300, 35, 270], euforisch: [310, 45, 160], stuwend: [285, 325, 35]};
+    const noBlue = hh => { hh = ((hh % 360) + 360) % 360; return hh > 198 && hh < 255 ? (hh < 226 ? 192 : 266) : hh; };
     const musicColours = (sec, drift) => {
       const fam = VIBE_HUES[sec.vibe] || VIBE_HUES.groovy, cid = sec.cid || 0;
-      let hh = redOK(sec) && cid % 2 === 0 ? 355 : fam[cid % fam.length];
+      let hh = fam[cid % fam.length];
       hh += o.songHue + drift;
       const sat = sec.type === 'calm' || sec.type === 'break' ? 0.78 : 0.92;
-      return [hsvHex(noRed(hh, sec), sat, 1), hsvHex(noRed(hh + 32, sec), sat, 1), hsvHex(noRed(hh - 38, sec), sat, 1), hsvHex(noRed(hh + 160, sec), sat * 0.95, 1)];
+      const fix = x => noBlue(noRed(x, null));
+      return [hsvHex(fix(hh), sat, 1), hsvHex(fix(hh + 32), sat, 1), hsvHex(fix(hh - 38), sat, 1), hsvHex(fix(hh + 160), sat * 0.95, 1)];
     };
     const coloursFor = (sec, e, drift) => {
       if(byMusic) return musicColours(sec, drift || 0);
@@ -4734,6 +4737,10 @@ button:focus-visible,
           const c = heatColor(HEAT, f);
           return an.hiB && an.hiB[i] > 0.75 ? lighten(c, 0.15) : c;
         }
+        if(byMusic){                                   // drums = rood (iets donkerder rood als antwoord, oranjerood bij een heldere klap)
+          if(an.hiB && an.hiB[i] > 0.75) return '#FF2A00';
+          return alt ? '#D00008' : '#FF0000';
+        }
         const ext = [Cs[1], Cs[3], Cs[2], hueShift(Cs[1], 30), hueShift(Cs[3], -30)];
         const c = ext[(i + (alt ? 1 : 0)) % ext.length];
         return an.hiB && an.hiB[i] > 0.75 ? lighten(c, 0.15) : c;
@@ -4753,8 +4760,19 @@ button:focus-visible,
         if(inSus(ts + HIT_LEAD)){                     // tijdens een "bmmm": geen hele-strip-flitsen, maar kleine accenten vóór de gloed
           style = ['burst', 'laser', 'collide'][n % 3]; len = Math.min(len, 0.45); bright = Math.round(bright * 0.9);
         }
+        if(byMusic) style = 'bounce';
         const col2 = Cs[2] === col ? Cs[1] : Cs[2];
-        if(style === 'burst')        // groeit vanuit het midden open
+        if(style === 'bounce'){      // DOEF: als een bal die stuitert. Hard aan, uitdoven tot niets, weer aan maar zwakker, ...
+          const Z = [[0, 100], [18, 82], [0, 58], [42, 100]][(Math.floor(n / 8) + cid) % 4];   // elke 2 maten een andere plek
+          const mid = (Z[0] + Z[1]) / 2, half = (Z[1] - Z[0]) / 2, g = GRP();
+          const B = [[0, 0.42, 1, 1], [0.5, 0.26, 0.5, 0.75], [0.8, 0.15, 0.22, 0.55]];   // [start, duur, sterkte, breedte] t.o.v. de tel
+          B.forEach(([s, d, k, w]) => {
+            if(len * d < 0.05) return;
+            add(pri, 'led-hits', ts + len * s, len * d, {pattern:'gradient', stops: G([BLACK, col, col, BLACK]), bright: Math.round(bright * k),
+              zoneFrom: Math.round(mid - half * w), zoneTo: Math.round(mid + half * w), fadeIn: 0.01, fadeOut: len * d, _grp: g});
+          });
+        }
+        else if(style === 'burst')        // groeit vanuit het midden open
           add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'center', pix: pixRadial(col, dimOf(col2)), bright, fadeOut: len * 0.5});
         else if(style === 'laser')   // een lijn trekt zich over de strip, om de beurt links en rechts
           add(pri, 'led-hits', ts, len * 0.9, {pattern:'paint', anim:'wipein', pix: pixGrad([dimOf(col), col, col2]), bright, reverse: n % 2 === 1, fadeOut: len * 0.35});
@@ -4849,7 +4867,7 @@ button:focus-visible,
 
       /* ---- Lead-laag: het hoofdding (zang/melodie) als gloeiende vlek die meebeweegt met de toonhoogte ---- */
       if(LEAD_ON){
-        const leadCol = byMusic ? mixHex(Cs[3], '#FFFFFF', 0.18) : (byForce ? ['#FFC070', '#70E0FF', '#E0FF60', '#FF90D0'][o.heat % 4] : mixHex(Cs[3], '#FFFFFF', 0.2));
+        const leadCol = byMusic ? '#1A3CFF' : (byForce ? ['#FFC070', '#70E0FF', '#E0FF60', '#FF90D0'][o.heat % 4] : mixHex(Cs[3], '#FFFFFF', 0.2));
         const units = [];
         idx.forEach(i => {
           for(let hh = 0; hh < 2; hh++){
@@ -4871,7 +4889,8 @@ button:focus-visible,
         merged.forEach(m => {
           const lv = m.lvlSum / m.n, pt = m.pSum / m.n;
           const pos = 0.22 + 0.56 * pt, w = 0.07 + 0.13 * lv;                // hogere noot = verder naar rechts, luider = breder
-          const col = mixHex(leadCol, Cs[1], 0.35 * (1 - pt));         // lage noten iets dieper van kleur, hoge iets lichter
+          const col = byMusic ? mixHex('#1424FF', '#3AA8FF', pt)        // zang = blauw: lage noten diepblauw, hoge lichtblauw
+                              : mixHex(leadCol, Cs[1], 0.35 * (1 - pt));
           const dur = m.z - m.a;
           add(68, 'led-lead', m.a, dur + 0.04, {pattern:'gradient', bright: Math.round(45 + 50 * lv), react: o.pulse ? 20 : 0,
             zoneFrom: Math.max(0, Math.round((pos - w) * 100)), zoneTo: Math.min(100, Math.round((pos + w) * 100)),
@@ -4909,6 +4928,27 @@ button:focus-visible,
     if(bg.length){ const lastBg = bg[bg.length - 1].cue; lastBg.fadeOut = Math.min(3, lastBg.dur * 0.6); }
 
     // ÉÉN HOOFDROL TEGELIJK
+    /* ---- Zoals een echt concert: de lichten gaan aan bij het begin en er is een slotakkoord op het einde ---- */
+    {
+      const secs = an.sections, first = secs[0], last = secs[secs.length - 1], beats = an.beats;
+      if(first && beats.length > 8){
+        const C0 = coloursFor(first, first.level, 0), b0 = beats[0];
+        const open = Math.max(0.6, Math.min(2.5, b0 > 0.6 ? b0 : 4 * an.beatLen));
+        // opening: de strip "gaat open" vanuit het midden, alsof het doek opengaat
+        add(95, 'led-fx', Math.max(0, b0 - open), open + 0.3, {pattern:'paint', anim:'center', pix: pixRadial(C0[1], darken(C0[0], 0.5)),
+          bright: 70, fadeIn: 0.15, fadeOut: 0.5});
+        // slot: de laatste sterke klap wordt een grote finale, daarna doven de lichten langzaam uit
+        const end = an.duration;
+        let li = -1;
+        for(let i = beats.length - 1; i >= 0 && beats[i] > end - 12; i--) if(an.kick[i] > 0.45 || an.loudB[i] > 0.6){ li = i; break; }
+        if(li >= 0 && last){
+          const C1 = coloursFor(last, last.level, 0), tl = beats[li], rest = Math.max(1.2, Math.min(4, end - tl));
+          add(96, 'led-fx', tl - HIT_LEAD, rest, {pattern:'paint', anim:'center', pix: pixRadial(byMusic ? '#FF0000' : C1[1], darken(C1[2], 0.3)),
+            bright: 95, fadeIn: 0.02, fadeOut: rest * 0.85});
+        }
+      }
+    }
+
     const accents = ev.filter(e => e.layer !== 'led-strip' && e.layer !== 'led-lead' && e.layer !== 'led-bass').sort((a, c) => c.pri - a.pri || a.cue.start - c.cue.start);
     const taken = [], kept = [], grpOk = new Set(), grpNo = new Set();
     accents.forEach(e => {
@@ -4930,7 +4970,7 @@ button:focus-visible,
       chosen.push(e.cue);
     }
     chosen.forEach(c => { c.auto = true; });
-    noRepeat(chosen, byMusic);
+    noRepeat(chosen, byMusic, byMusic);
     return {cues: chosen, total: all.length, paints};
   }
 
@@ -4943,7 +4983,7 @@ button:focus-visible,
     // kleur telt niet mee: hetzelfde effect in een iets andere kleur voelt nog steeds als herhaling
     return [c.pattern, c.anim || '', c.zoneFrom, c.zoneTo, c.reverse ? 1 : 0].join('|');
   }
-  function noRepeat(cues, avoidRed){
+  function noRepeat(cues, avoidRed, keepDrumColour){
     const hueOf = hex => { const c = hexToRgb(hex), v = rgbToHsv(c[0], c[1], c[2]); return {h: (v[0] % 1 + 1) % 1 * 360, s: v[1], v: v[2]}; };
     const isRed = x => x.s > 0.3 && x.v > 0.05 && (x.h >= 345 || x.h < 22);
     const shift = (hex, deg) => {
@@ -4953,6 +4993,7 @@ button:focus-visible,
       return r;
     };
     const recolor = (c, deg) => {
+      if(keepDrumColour && (c.lane === 'led-hits' || c.lane === 'led-lead')) return;   // drums blijven rood, zang blijft blauw
       if(c.pattern === 'paint') c.pix = c.pix.map(x => shift(x, deg));
       else c.stops = c.stops.map(s => ({p: s.p, c: shift(s.c, deg)}));
     };
