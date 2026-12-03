@@ -4266,7 +4266,10 @@ button:focus-visible,
         f = z + 1;
       }
     }
-    return {bpm, beatLen: 60 / bpm, beats: beatT, down, kick: Array.from(kick), snare: Array.from(snare), hats: Array.from(hats),
+    // waar is er muziek? (per 0,25 s) -> daar mag de strip nooit helemaal donker zijn
+    const audible = [];
+    { const stp = Math.round(0.25 * AN_FPS); for(let f = 0; f < n; f += stp){ let s = 0, c = 0; for(let i = f; i < Math.min(n, f + stp); i++){ s += F[i]; c++; } audible.push(c && s / c > 0.05 ? 1 : 0); } }
+    return {audible, bpm, beatLen: 60 / bpm, beats: beatT, down, kick: Array.from(kick), snare: Array.from(snare), hats: Array.from(hats),
             loudB, hiB, pulses, sustain, bars, sections: secs, style, duration, avgLevel, regular};
   }
 
@@ -4785,7 +4788,7 @@ button:focus-visible,
                      : Math.round(({dromerig: 22, pulserend: 25, groovy: 40, glinsterend: 40, euforisch: 65, stuwend: sec.type === 'drop' ? 72 : 62})[vibe] + (energetic ? 22 : 36) * lvl);
         if(LEAD_ON && leadOver(an, pt0, pt1).frac > 0.5) props.bright = Math.round(props.bright * (byMusic ? 0.45 : 0.75));   // zang = begeleiding zachter
         props.react = o.pulse ? (vibe === 'dromerig' ? 55 : 100) : 0;   // de achtergrond leeft mee met elk geluidje
-        if(drumPart){ props.bright = Math.round(props.bright * 0.22); props.react = 0; }
+        if(drumPart){ props.bright = Math.round(props.bright * 0.5); }
         { let cov = 0; SUS.forEach(s => { cov += Math.max(0, Math.min(pt1, s.t1) - Math.max(pt0, s.t0)); });
           if(cov > 0.5 * (pt1 - pt0)) props.bright = Math.round(props.bright * 0.6); }   // de bmmm-gloed neemt het over
         props.reverse = p % 2 === 1;
@@ -5124,6 +5127,30 @@ button:focus-visible,
       chosen.push(e.cue);
     }
     chosen.forEach(c => { c.auto = true; });
+    /* ---- Altijd licht zolang er muziek is: gaten vullen met een rustige achtergrond in de kleuren van dat stuk ---- */
+    if(an.audible){
+      // echt nagaan hoeveel licht er brandt (zelfde berekening als de strip)
+      const lightAt = tl => { const act = chosen.filter(c => tl >= c.start && tl < c.start + c.dur); if(!act.length) return 0;
+        const b = ledFrame(act, tl, 50); let s = 0; for(let i = 0; i < b.length; i++) s += Math.min(255, b[i]); return s / b.length / 255; };
+      const gaps = []; let g0 = null;
+      const STEP = 0.125, NA = an.audible.length * 2;
+      for(let k = 0; k <= NA; k++){
+        const t = k * STEP, tl = tl0 + t - trim;
+        const dark = k < NA && an.audible[k >> 1] && tl >= tl0 && tl < tl1 && Math.min(lightAt(tl), lightAt(tl + STEP / 2)) < 0.04;
+        if(dark && g0 === null) g0 = t;
+        if(!dark && g0 !== null){ if(t - g0 >= 0.25) gaps.push([g0, t]); g0 = null; }
+      }
+      gaps.forEach(([a, z]) => {
+        const sec = an.sections.find(s => a >= s.t0 && a < s.t1) || an.sections[an.sections.length - 1];
+        if(!sec) return;
+        const C = coloursFor(sec, sec.level, 0);
+        const s = Math.max(tl0, tl0 + a - trim), e = Math.min(tl1, tl0 + z - trim);
+        if(e - s < 0.2) return;
+        const c = mkLed('led-strip', s - 0.1, e - s + 0.2, {pattern: 'wave', stops: G([C[0], C[1], C[2]]), speed: 25, bright: 35,
+          fadeIn: Math.min(0.4, (e - s) / 3), fadeOut: Math.min(0.4, (e - s) / 3), react: o.pulse ? 100 : 0});
+        c.auto = true; chosen.push(c);
+      });
+    }
     if(byMusic) leadOwnsItsPlace(chosen);
     noRepeat(chosen, byMusic, byMusic);
     return {cues: chosen, total: all.length, paints};
