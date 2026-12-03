@@ -1734,6 +1734,15 @@ button:focus-visible,
 .libx-selbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-height:30px;margin-bottom:8px;font-size:12px;}
 .libx-progress{background:var(--panel);border:1px solid var(--amber-dim);border-radius:8px;padding:10px;margin-bottom:10px;display:flex;flex-direction:column;gap:6px;}
 .libx-progress[hidden]{display:none;}
+.libx-modal{position:fixed;inset:0;z-index:280;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;}
+.libx-dialog{background:var(--panel-raised);border:1px solid var(--line);border-radius:12px;padding:18px 20px;width:min(560px,100%);max-height:92vh;overflow:auto;}
+.libx-dialog h3{margin:0 0 4px;}
+.libx-lbl{display:block;font-size:12px;color:var(--text-dim);margin:12px 0 5px;}
+.libx-files{font-size:12px;color:var(--text-dim);background:var(--panel);border-radius:8px;padding:8px 10px;max-height:110px;overflow:auto;}
+.libx-dialog .libx-search{width:100%;box-sizing:border-box;}
+.libx-seg{display:flex;flex-wrap:wrap;gap:4px;}
+.libx-seg button{background:var(--panel);border:1px solid var(--line);color:var(--text-dim);border-radius:7px;padding:7px 10px;font-size:12px;cursor:pointer;}
+.libx-seg button.sel{background:var(--amber);border-color:var(--amber);color:var(--void);font-weight:700;}
 .libx-pbar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;}
 .libx-pbar i{display:block;height:100%;background:var(--amber);transition:width .3s;}
 .libx-list{overflow:auto;display:flex;flex-direction:column;gap:6px;padding-bottom:30px;}
@@ -6156,7 +6165,7 @@ button:focus-visible,
     $('libxSort').addEventListener('change', e => { lib.sort = e.target.value; libRender(); });
     $('libxNewFolder').addEventListener('click', libNewFolder);
     $('libxUpload').addEventListener('click', () => { if(!lib.busy) $('libxFiles').click(); });
-    $('libxFiles').addEventListener('change', e => { const files = Array.from(e.target.files || []); e.target.value = ''; if(files.length) libBatchCreate(files); });
+    $('libxFiles').addEventListener('change', e => { const files = Array.from(e.target.files || []); e.target.value = ''; if(files.length) libBatchSettings(files); });
     $('libxExportFolder').addEventListener('click', () => {
       const list = lib.metas.filter(m => libInFolder(m, lib.folder));
       if(!list.length) return toast('Deze map is leeg');
@@ -6172,7 +6181,7 @@ button:focus-visible,
     $('libxSelbar').addEventListener('click', libSelbarClick);
     // slepen van liedjes rechtstreeks op de bibliotheek
     p.addEventListener('dragover', e => { e.preventDefault(); });
-    p.addEventListener('drop', e => { e.preventDefault(); const files = Array.from(e.dataTransfer.files || []).filter(f => /audio|\.(mp3|wav|flac|ogg|m4a)$/i.test(f.type + f.name)); if(files.length && !lib.busy) libBatchCreate(files); });
+    p.addEventListener('drop', e => { e.preventDefault(); const files = Array.from(e.dataTransfer.files || []).filter(f => /audio|\.(mp3|wav|flac|ogg|m4a)$/i.test(f.type + f.name)); if(files.length && !lib.busy) libBatchSettings(files); });
     await libReload();
     $('libxSearch').focus();
   }
@@ -6352,13 +6361,56 @@ button:focus-visible,
     artworkSlot.style.backgroundImage = '';
   }
 
+  // Instellingen één keer kiezen voor alle liedjes die je tegelijk toevoegt
+  const libBatchOpts = {autoLevel: 1, autoSens: 2, autoColorMode: 'muziek', autoPulse: 2, autoLayout: 'midden', autoLead: true, safeLight: false};
+  function libBatchSettings(files){
+    const old = $('libxSet'); if(old) old.remove();
+    const o = libBatchOpts, folders = libFolders(), cur = lib.folder === '*' ? '' : lib.folder;
+    const seg = (key, opts) => `<div class="seg libx-seg" data-k="${key}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${String(o[key]) === String(v) ? 'sel' : ''}">${l}</button>`).join('')}</div>`;
+    const d = document.createElement('div');
+    d.id = 'libxSet'; d.className = 'libx-modal';
+    d.innerHTML = `<div class="libx-dialog">
+      <h3>⚡ ${files.length} liedje${files.length === 1 ? '' : 's'} → automatische shows</h3>
+      <div class="libx-dim" style="margin-bottom:10px">Deze instellingen gelden voor alle ${files.length} shows. Achteraf kun je elke show nog apart aanpassen.</div>
+      <div class="libx-files">${files.slice(0, 8).map(f => '🎵 ' + escH(f.name)).join('<br>')}${files.length > 8 ? '<br>… en nog ' + (files.length - 8) : ''}</div>
+      <label class="libx-lbl">Map</label>
+      <input list="libxFolderList" id="libxSetFolder" class="libx-search" value="${escH(cur)}" placeholder="Zonder map (of typ een nieuwe naam)">
+      <datalist id="libxFolderList">${folders.map(f => `<option value="${escH(f)}">`).join('')}</datalist>
+      <label class="libx-lbl">Categorieën (optioneel, met komma's)</label>
+      <input id="libxSetTags" class="libx-search" placeholder="bv. kerst, dansen">
+      <label class="libx-lbl">Hoe druk</label>${seg('autoLevel', [[0, 'Rustig'], [1, 'Normaal'], [2, 'Feest']])}
+      <label class="libx-lbl">Gevoeligheid voor de muziek</label>${seg('autoSens', [[0, 'Laag'], [1, 'Midden'], [2, 'Hoog']])}
+      <label class="libx-lbl">Kleuren</label>${seg('autoColorMode', [['muziek', '🌈 Volgen de muziek'], ['kracht', '🔥 Volgen de kracht'], ['palet', '🎨 Palet bij de stijl']])}
+      <label class="libx-lbl">Reageren op geluidjes</label>${seg('autoPulse', [[0, 'Uit'], [1, 'Subtiel'], [2, 'Normaal'], [3, 'Sterk']])}
+      <label class="libx-lbl">Plaats van de beats</label>${seg('autoLayout', [['midden', 'Midden'], ['spiegel', 'Gespiegeld'], ['vol', 'Volle strip']])}
+      <label class="libx-lbl">Zang apart tonen (blauw)</label>${seg('autoLead', [[true, 'Aan'], [false, 'Uit']])}
+      <label class="libx-lbl">Veilig licht (geen flitsen/stroboscoop)</label>${seg('safeLight', [[false, 'Uit'], [true, 'Aan']])}
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+        <button type="button" class="libx-btn ghost" id="libxSetCancel">Annuleren</button>
+        <button type="button" class="libx-btn primary" id="libxSetGo">⚡ Maak ${files.length} show${files.length === 1 ? '' : 's'}</button></div></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('click', e => {
+      const b = e.target.closest('.libx-seg button'); if(!b) return;
+      const box = b.parentElement, k = box.dataset.k, v = b.dataset.v;
+      o[k] = v === 'true' ? true : v === 'false' ? false : (/^\d+$/.test(v) ? Number(v) : v);
+      box.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+    });
+    $('libxSetCancel').onclick = () => d.remove();
+    $('libxSetGo').onclick = () => {
+      const folder = $('libxSetFolder').value.split('/').map(s => s.trim()).filter(Boolean).join('/');
+      const tags = [...new Set($('libxSetTags').value.split(',').map(s => s.trim()).filter(Boolean))];
+      if(folder) libSaveFolders(libFolders().concat([folder]));
+      d.remove();
+      libBatchCreate(files, {folder, tags, settings: Object.assign({}, o)});
+    };
+  }
+
   // Veel liedjes tegelijk: per liedje een eigen show, volledig automatisch gemaakt en bewaard
-  async function libBatchCreate(files){
+  async function libBatchCreate(files, job){
     if(lib.busy) return;
     lib.busy = true; lib.cancel = false;
-    const folder = lib.folder === '*' ? '' : lib.folder;
-    const auto = {autoLevel: currentCartridge.autoLevel, autoSens: currentCartridge.autoSens, autoPulse: currentCartridge.autoPulse,
-                  autoLayout: currentCartridge.autoLayout, safeLight: currentCartridge.safeLight, autoLead: currentCartridge.autoLead, autoColorMode: currentCartridge.autoColorMode};
+    const folder = job.folder, auto = Object.assign({autoV8: true}, job.settings);
+    lib.folder = folder;
     let made = 0, failed = [], lastId = null;
     try{
       if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -6369,7 +6421,7 @@ button:focus-visible,
         await yieldUI();
         try{
           const cart = blankCartridge();
-          cart.id = uid(); cart.title = nm.title; cart.artist = nm.artist; cart.folder = folder; cart.tags = [];
+          cart.id = uid(); cart.title = nm.title; cart.artist = nm.artist; cart.folder = folder; cart.tags = job.tags.slice();
           Object.keys(auto).forEach(k => { if(auto[k] !== undefined) cart[k] = auto[k]; });
           libResetEditorTo(cart);
           await addSongFromFile(file);
