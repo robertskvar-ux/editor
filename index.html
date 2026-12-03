@@ -4625,11 +4625,13 @@ button:focus-visible,
     const noBlue = hh => { hh = ((hh % 360) + 360) % 360; return hh > 198 && hh < 255 ? (hh < 226 ? 192 : 266) : hh; };
     // VASTE KLEUREN: zuivere kleuren, geen rare mengtinten. Rood = drums op de harde momenten, blauw = zang.
     const FIX = {groen:'#00FF30', cyaan:'#00D8FF', geel:'#FFC800', oranje:'#FF6000', rood:'#FF0000', blauw:'#0030FF', amber:'#FFA000'};
-    const BG_PAIRS = {dromerig: [['cyaan','groen']], pulserend: [['cyaan','groen'], ['groen','geel']], groovy: [['groen','geel'], ['cyaan','groen']],
-                      glinsterend: [['cyaan','geel']], spanning: [['oranje','geel']], euforisch: [['geel','groen'], ['cyaan','groen']], stuwend: [['oranje','geel'], ['cyaan','groen']]};
-    const DRUM_SOFT = {dromerig:'cyaan', pulserend:'cyaan', groovy:'amber', glinsterend:'geel', spanning:'oranje', euforisch:'geel', stuwend:'oranje'};
-    const accentColOf = sec => FIX[DRUM_SOFT[sec.vibe] || 'amber'];   // alle andere accenten: nooit rood
-    const drumColOf = sec => FIX[(sec.type === 'drop' || sec.type === 'high' || sec.level > 0.72) ? 'rood' : (DRUM_SOFT[sec.vibe] || 'amber')];
+    // GEEN GEEL: de strip telt kleuren op, dus groen + rood/oranje werd geel. Daarom geen geel/amber meer, en accenten
+    // krijgen dezelfde kleur als de achtergrond van dat stuk (dan wordt het gewoon feller, niet een andere kleur).
+    const BG_PAIRS = {dromerig: [['cyaan','cyaan']], pulserend: [['cyaan','groen'], ['groen','groen']], groovy: [['groen','groen'], ['cyaan','cyaan']],
+                      glinsterend: [['cyaan','cyaan']], spanning: [['oranje','oranje']], euforisch: [['groen','cyaan'], ['cyaan','cyaan']], stuwend: [['oranje','oranje'], ['cyaan','cyaan']]};
+    const DRUM_SOFT = {};
+    const accentColOf = sec => { const pairs = BG_PAIRS[sec.vibe] || BG_PAIRS.groovy; return FIX[pairs[(sec.cid || 0) % pairs.length][0]]; };   // zelfde kleur als de achtergrond
+    const drumColOf = sec => (sec.type === 'drop' || sec.type === 'high') ? FIX.rood : accentColOf(sec);
     const musicColours = (sec, drift) => {
       if(o.fixed !== false){
         const pairs = BG_PAIRS[sec.vibe] || BG_PAIRS.groovy, pr = pairs[(sec.cid || 0) % pairs.length];
@@ -4788,7 +4790,7 @@ button:focus-visible,
                      : Math.round(({dromerig: 22, pulserend: 25, groovy: 40, glinsterend: 40, euforisch: 65, stuwend: sec.type === 'drop' ? 72 : 62})[vibe] + (energetic ? 22 : 36) * lvl);
         if(LEAD_ON && leadOver(an, pt0, pt1).frac > 0.5) props.bright = Math.round(props.bright * (byMusic ? 0.45 : 0.75));   // zang = begeleiding zachter
         props.react = o.pulse ? (vibe === 'dromerig' ? 55 : 100) : 0;   // de achtergrond leeft mee met elk geluidje
-        if(drumPart){ props.bright = Math.round(props.bright * 0.5); }
+        if(drumPart){ props.bright = Math.round(props.bright * (energetic ? 0.3 : 0.5)); }   // in een drop: achtergrond zacht, dan mengt het rood niet tot geel
         { let cov = 0; SUS.forEach(s => { cov += Math.max(0, Math.min(pt1, s.t1) - Math.max(pt0, s.t0)); });
           if(cov > 0.5 * (pt1 - pt0)) props.bright = Math.round(props.bright * 0.6); }   // de bmmm-gloed neemt het over
         props.reverse = p % 2 === 1;
