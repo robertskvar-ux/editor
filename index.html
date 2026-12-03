@@ -1706,6 +1706,52 @@ button:focus-visible,
 .pal-sw{width:30px;height:14px;border-radius:999px;display:inline-block;}
 .pal-row.small .pal-chip{font-size:9.5px;padding:2px 7px 2px 2px;}
 .pal-row.small .pal-sw{width:22px;height:11px;}
+.libx{position:fixed;inset:0;z-index:260;display:grid;grid-template-columns:250px 1fr;background:var(--void);color:var(--text);}
+.libx-side{background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:8px;overflow:auto;}
+.libx-brand{font-weight:800;font-size:16px;padding:4px 8px 8px;}
+.libx-folders{display:flex;flex-direction:column;gap:2px;flex:1;}
+.libx-folder{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 10px;border-radius:7px;cursor:pointer;font-size:13px;color:var(--text-dim);}
+.libx-folder:hover{background:var(--panel-raised);color:var(--text);}
+.libx-folder.sel{background:var(--amber);color:var(--void);font-weight:700;}
+.libx-folder span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;}
+.libx-n{font-size:11px;opacity:.75;}
+.libx-fmenu{opacity:0;padding:0 4px;font-weight:800;}
+.libx-folder:hover .libx-fmenu{opacity:1;}
+.libx-main{display:flex;flex-direction:column;min-width:0;padding:14px 18px;overflow:hidden;}
+.libx-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.libx-search{flex:1;min-width:220px;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px 12px;font-size:14px;}
+.libx-search:focus{outline:none;border-color:var(--amber);}
+.libx-sel{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px;}
+.libx-btn{background:var(--panel-raised);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 12px;font-size:13px;cursor:pointer;white-space:nowrap;}
+.libx-btn:hover{border-color:var(--amber);}
+.libx-btn.primary{background:var(--amber);color:var(--void);border-color:var(--amber);font-weight:700;}
+.libx-btn.danger:hover{border-color:var(--danger);color:var(--danger);}
+.libx-btn.ghost{background:transparent;}
+.libx-btn.sm{padding:5px 8px;font-size:12px;}
+.libx-head{display:flex;align-items:baseline;gap:10px;margin:16px 0 6px;}
+.libx-head h3{margin:0;font-size:20px;}
+.libx-dim{color:var(--text-dim);font-size:12px;}
+.libx-selbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-height:30px;margin-bottom:8px;font-size:12px;}
+.libx-progress{background:var(--panel);border:1px solid var(--amber-dim);border-radius:8px;padding:10px;margin-bottom:10px;display:flex;flex-direction:column;gap:6px;}
+.libx-progress[hidden]{display:none;}
+.libx-pbar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;}
+.libx-pbar i{display:block;height:100%;background:var(--amber);transition:width .3s;}
+.libx-list{overflow:auto;display:flex;flex-direction:column;gap:6px;padding-bottom:30px;}
+.libx-row{display:grid;grid-template-columns:22px 46px 1fr auto auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line-soft);border-radius:9px;padding:8px 10px;}
+.libx-row:hover{border-color:var(--line);}
+.libx-row.open{border-color:var(--amber-dim);}
+.libx-thumb{width:46px;height:46px;border-radius:6px;background:var(--panel-raised2) center/cover;display:grid;place-items:center;font-size:20px;}
+.libx-info{cursor:pointer;min-width:0;}
+.libx-t{font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.libx-a{color:var(--text-dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.libx-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;}
+.libx-chip{font-size:10.5px;background:var(--panel-raised2);border-radius:10px;padding:1px 7px;color:var(--cyan);}
+.libx-chip.f{color:var(--song);}
+.libx-date{color:var(--text-dimmer);font-size:11px;}
+.libx-acts{display:flex;gap:4px;}
+.libx-empty{color:var(--text-dim);text-align:center;padding:60px 20px;border:1px dashed var(--line);border-radius:10px;}
+.lib-open-btn{margin-top:6px;}
+@media (max-width:760px){.libx{grid-template-columns:1fr;grid-template-rows:auto 1fr;}.libx-side{max-height:30vh;}.libx-row{grid-template-columns:22px 1fr;}.libx-thumb,.libx-date{display:none;}.libx-acts{grid-column:1/-1;flex-wrap:wrap;}}
 .fx-drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,96vw);background:var(--panel-raised);border-left:1px solid var(--line);z-index:210;padding:18px;overflow:auto;box-shadow:-20px 0 60px rgba(0,0,0,.5);}
 .fx-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 12px;}
 .fx-tab{background:var(--panel);border:1px solid var(--line);color:var(--text-dim);border-radius:6px;padding:6px 10px;font-size:11px;cursor:pointer;}
@@ -1784,6 +1830,7 @@ button:focus-visible,
       <div class="sub">PERFORMANCE EDITOR</div>
     </div>
     <div class="new-cart-btn" id="newCartBtn" data-i18n="newCartridge">+ New Cartridge</div>
+    <div class="new-cart-btn lib-open-btn" id="libOpenBtn">📚 Bibliotheek &amp; mappen</div>
     <div class="lib-label" data-i18n="cartridgeLibrary">CARTRIDGE LIBRARY</div>
     <div class="lib-list" id="libList"></div>
   </div>
@@ -2797,28 +2844,60 @@ button:focus-visible,
     localStorage.removeItem(key);
   }
 
+  /* Shows worden bewaard in IndexedDB: veel meer plaats dan localStorage (honderden shows).
+     'shows' bevat de volledige show, 'meta' een klein overzicht (snel zoeken zonder alles in te laden). */
+  const LIB_DB = 'rig-library';
+  let libDbP = null;
+  function libDb(){
+    if(!libDbP) libDbP = new Promise((res, rej) => {
+      const r = indexedDB.open(LIB_DB, 1);
+      r.onupgradeneeded = () => { const db = r.result;
+        if(!db.objectStoreNames.contains('shows')) db.createObjectStore('shows', {keyPath:'id'});
+        if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', {keyPath:'id'}); };
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    return libDbP;
+  }
+  async function libTx(stores, mode, fn){
+    const db = await libDb();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(stores, mode); let out;
+      const r = fn(tx); if(r) r.onsuccess = () => { out = r.result; };
+      tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+    });
+  }
+  function libMetaOf(cart){
+    return {id: cart.id, title: cart.title || '', artist: cart.artist || '', folder: cart.folder || '', tags: cart.tags || [],
+      savedAt: cart.savedAt || 0, songs: (cart.songs || []).map(s => s.name), cues: (cart.cues || []).length,
+      auto: !!cart.autoMode, thumb: cart.artworkDataUrl && cart.artworkDataUrl.length < 80000 ? cart.artworkDataUrl : null};
+  }
+  async function libMigrate(){
+    if(localStorage.getItem('rig-lib-migrated')) return;
+    const keys = []; for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(k && k.startsWith('cartridge:')) keys.push(k); }
+    for(const k of keys){
+      try{ const cart = JSON.parse(localStorage.getItem(k)); if(cart && cart.id){ await libPut(cart); localStorage.removeItem(k); } }catch(e){ console.warn('migratie', k, e); }
+    }
+    localStorage.setItem('rig-lib-migrated', '1');
+  }
+  async function libPut(cart){
+    await libTx(['shows', 'meta'], 'readwrite', tx => { tx.objectStore('shows').put(cart); tx.objectStore('meta').put(libMetaOf(cart)); });
+  }
+  async function libGet(id){ return libTx(['shows'], 'readonly', tx => tx.objectStore('shows').get(id)); }
+  async function libAllMeta(){
+    try{ await libMigrate(); }catch(e){}
+    const all = await libTx(['meta'], 'readonly', tx => tx.objectStore('meta').getAll());
+    return (all || []).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  }
+
   async function listCartridges(){
-    try{
-      const keys = await storageList('cartridge:');
-      const items = [];
-      for(const k of keys){
-        try{
-          const r = await storageGet(k);
-          if(r && r.value) items.push(JSON.parse(r.value));
-        }catch(e){}
-      }
-      items.sort((a,b)=> (b.savedAt||0)-(a.savedAt||0));
-      return items;
-    }catch(e){ return []; }
+    try{ return await libAllMeta(); }catch(e){ console.error(e); return []; }
   }
 
   async function saveCartridgeToStorage(cart){
     if(!cart.id) cart.id = uid();
     cart.savedAt = Date.now();
-    const toStore = Object.assign({}, cart);
-    // don't store raw audio (too big) — just filename reference
     try{
-      await storageSet('cartridge:'+cart.id, JSON.stringify(toStore));
+      await libPut(JSON.parse(JSON.stringify(cart)));
       return true;
     }catch(e){
       console.error('save failed', e);
@@ -2827,7 +2906,7 @@ button:focus-visible,
   }
 
   async function deleteCartridgeFromStorage(id){
-    try{ await storageDelete('cartridge:'+id); }catch(e){}
+    try{ await libTx(['shows', 'meta'], 'readwrite', tx => { tx.objectStore('shows').delete(id); tx.objectStore('meta').delete(id); }); }catch(e){}
   }
 
   function normalizeSongs(cart){
@@ -2868,7 +2947,7 @@ button:focus-visible,
       libList.innerHTML = '<div class="empty-lib"><strong>Nog geen shows bewaard</strong>Maak een show en druk op Cartridge opslaan. Alles blijft in deze browser.</div>';
       return;
     }
-    items.forEach(cart=>{
+    items.slice(0, 40).forEach(cart=>{
       const el = document.createElement('div');
       el.className = 'cart-item' + (cart.id === currentCartridge.id ? ' active' : '');
       el.innerHTML = `<div class="thumb"></div>
@@ -2876,8 +2955,8 @@ button:focus-visible,
       const thumb = el.querySelector('.thumb');
       if(cart.artworkDataUrl){ thumb.style.backgroundImage = `url("${cart.artworkDataUrl}")`; }
       el.querySelector('.t').textContent = cart.title || 'Untitled Performance';
-      el.querySelector('.a').textContent = cart.artist || (cart.audioFileName || '—');
-      el.addEventListener('click', ()=> loadCartridge(cart));
+      el.querySelector('.a').textContent = (cart.folder ? '📁 ' + cart.folder + ' · ' : '') + (cart.artist || (cart.songs && cart.songs[0]) || '—');
+      el.addEventListener('click', async ()=> { const full = await libGet(cart.id); if(full) loadCartridge(full); });
       libList.appendChild(el);
     });
   }
@@ -5967,33 +6046,37 @@ button:focus-visible,
     return new Blob(parts.concat(central, [end.buffer]), {type:'application/zip'});
   }
 
-  async function exportEspCompact(){
+  // alle bestanden van de open show (performance.txt, cover, wav's), paden relatief t.o.v. shows/<slug>/
+  async function buildExportFiles(){
     const songs = currentCartridge.songs || [];
-    hintBar.textContent = 'Preparing files for the ESP32...';
     const accent = (currentCartridge.accent && /^#[0-9a-f]{6}$/i.test(currentCartridge.accent)) ? currentCartridge.accent : await autoAccent();
-    const slug = [slugify(artistIn.value), slugify(titleIn.value)].filter(Boolean).join('-') || 'show';
-    const base = 'shows/' + slug + '/';
+    const slug = [slugify(currentCartridge.artist || ''), slugify(currentCartridge.title || '')].filter(Boolean).join('-') || 'show';
     const files = [];
-    const paintBlocks = (currentCartridge.cues || []).filter(c => familyOf(c.lane) === 'ledstrip' && c.pattern === 'paint').length;
-    if(paintBlocks > 80) toast('Let op: ' + paintBlocks + ' ingekleurde blokken — de ESP32 speelt er maximaal 80 af', 5000);
-    if((currentCartridge.cues || []).length > ESP_MAX_CUES) toast('Let op: ' + currentCartridge.cues.length + ' blokken — de ESP32 bewaart er maximaal ' + ESP_MAX_CUES, 5000);
-    files.push({name: base + 'performance.txt', blob: new Blob([buildEspText(accent)], {type:'text/plain'})});
-    files.push({name: base + 'cover.jpg', blob: await makeCoverBlob(accent)});
+    files.push({name: 'performance.txt', blob: new Blob([buildEspText(accent)], {type:'text/plain'})});
+    files.push({name: 'cover.jpg', blob: await makeCoverBlob(accent)});
+    let missing = 0;
     for(let i = 0; i < songs.length; i++){
       const buf = audioBuffers[songs[i].id];
-      if(!buf) continue;
-      files.push({name: base + (i + 1) + '.wav', blob: bufferToWav(await to44100(buf))});
+      if(!buf){ missing++; continue; }
+      files.push({name: (i + 1) + '.wav', blob: bufferToWav(await to44100(buf))});
     }
-    const wavCount = files.length - 2;
+    return {slug, files, wavCount: files.length - 2, missing};
+  }
+  async function writeShowToDir(root, slug, files){
+    const shows = await root.getDirectoryHandle('shows', {create:true});
+    const dir = await shows.getDirectoryHandle(slug, {create:true});
+    for(const f of files){ const fh = await dir.getFileHandle(f.name, {create:true}); const wr = await fh.createWritable(); await wr.write(f.blob); await wr.close(); }
+  }
+
+  async function exportEspCompact(){
+    currentCartridge.title = titleIn.value; currentCartridge.artist = artistIn.value;
+    hintBar.textContent = 'Preparing files for the ESP32...';
+    if((currentCartridge.cues || []).length > ESP_MAX_CUES) toast('Let op: ' + currentCartridge.cues.length + ' blokken — de ESP32 bewaart er maximaal ' + ESP_MAX_CUES, 5000);
+    const {slug, files, wavCount} = await buildExportFiles();
     if(window.showDirectoryPicker){
       try{
         const root = await window.showDirectoryPicker({mode:'readwrite'});
-        const shows = await root.getDirectoryHandle('shows', {create:true});
-        const dir = await shows.getDirectoryHandle(slug, {create:true});
-        for(const f of files){
-          const fh = await dir.getFileHandle(f.name.slice(base.length), {create:true});
-          const wr = await fh.createWritable(); await wr.write(f.blob); await wr.close();
-        }
+        await writeShowToDir(root, slug, files);
         hintBar.textContent = 'Exported to shows/' + slug + ' (' + wavCount + ' song file(s)). Pick the SD card root folder to add it to the card directly.';
         toast('Exported for ESP32');
         return;
@@ -6003,11 +6086,366 @@ button:focus-visible,
       }
     }
     const withData = [];
-    for(const f of files) withData.push({name: f.name, data: new Uint8Array(await f.blob.arrayBuffer())});
+    for(const f of files) withData.push({name: 'shows/' + slug + '/' + f.name, data: new Uint8Array(await f.blob.arrayBuffer())});
     downloadBlob(zipStore(withData), slug + '.zip');
     hintBar.textContent = 'Downloaded ' + slug + '.zip. Unzip it into the root of the SD card so you get shows/' + slug + '/.';
     toast('ZIP downloaded');
   }
+
+  /* =====================================================================
+     BIBLIOTHEEK: mappen, categorieën, zoeken, veel liedjes tegelijk -> shows, map exporteren
+     ===================================================================== */
+  const LIB_FOLDERS_KEY = 'rig-lib-folders';
+  const lib = {folder: '*', q: '', sort: 'new', sel: new Set(), metas: [], busy: false, cancel: false};
+  function libFolders(){
+    let own = []; try{ own = JSON.parse(localStorage.getItem(LIB_FOLDERS_KEY) || '[]'); }catch(e){}
+    const set = new Set(own.filter(Boolean));
+    lib.metas.forEach(m => { if(m.folder){ const parts = m.folder.split('/'); for(let i = 1; i <= parts.length; i++) set.add(parts.slice(0, i).join('/')); } });
+    return [...set].sort((a, b) => a.localeCompare(b, 'nl'));
+  }
+  function libSaveFolders(list){ localStorage.setItem(LIB_FOLDERS_KEY, JSON.stringify([...new Set(list)])); }
+  function libInFolder(m, f){
+    if(f === '*') return true;
+    if(f === '') return !m.folder;
+    return m.folder === f || (m.folder || '').startsWith(f + '/');
+  }
+  function libNorm(s){ return (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function libVisible(){
+    const words = libNorm(lib.q).split(/\s+/).filter(Boolean);
+    let list = lib.metas.filter(m => libInFolder(m, lib.folder));
+    if(words.length) list = lib.metas.filter(m => {      // zoeken gebeurt in alle mappen
+      const hay = libNorm([m.title, m.artist, m.folder, (m.tags || []).join(' '), (m.songs || []).join(' ')].join(' '));
+      return words.every(w => hay.includes(w));
+    });
+    const by = {new: (a, b) => (b.savedAt || 0) - (a.savedAt || 0), name: (a, b) => (a.title || '').localeCompare(b.title || '', 'nl'),
+                artist: (a, b) => (a.artist || '').localeCompare(b.artist || '', 'nl') || (a.title || '').localeCompare(b.title || '', 'nl')};
+    return list.sort(by[lib.sort] || by.new);
+  }
+  const escH = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  async function openLibrary(){
+    let p = $('libPanel');
+    if(p){ p.remove(); return; }
+    p = document.createElement('div');
+    p.id = 'libPanel'; p.className = 'libx';
+    p.innerHTML = `
+      <div class="libx-side">
+        <div class="libx-brand">📚 Bibliotheek</div>
+        <div class="libx-folders" id="libxFolders"></div>
+        <button type="button" class="libx-btn ghost" id="libxNewFolder">＋ Nieuwe map</button>
+      </div>
+      <div class="libx-main">
+        <div class="libx-top">
+          <input type="search" id="libxSearch" class="libx-search" placeholder="🔍 Zoek op naam, artiest, map of categorie…" value="${escH(lib.q)}">
+          <select id="libxSort" class="libx-sel">
+            <option value="new">Nieuwste eerst</option><option value="name">Naam A-Z</option><option value="artist">Artiest A-Z</option></select>
+          <button type="button" class="libx-btn primary" id="libxUpload" title="Kies meerdere liedjes: voor elk liedje wordt automatisch een volledige show gemaakt">⬆ Liedjes uploaden → automatische shows</button>
+          <button type="button" class="libx-btn" id="libxExportFolder">⬇ Exporteer deze map</button>
+          <span class="close-x" id="libxClose">✕</span>
+        </div>
+        <div class="libx-head"><h3 id="libxTitle"></h3><span id="libxCount" class="libx-dim"></span></div>
+        <div class="libx-selbar" id="libxSelbar"></div>
+        <div class="libx-progress" id="libxProgress" hidden></div>
+        <div class="libx-list" id="libxList"></div>
+      </div>
+      <input type="file" id="libxFiles" class="hidden-file" multiple accept="audio/mpeg,audio/wav,audio/flac,audio/ogg,.mp3,.wav,.flac,.ogg,.m4a">`;
+    document.body.appendChild(p);
+    $('libxSort').value = lib.sort;
+    $('libxClose').addEventListener('click', () => p.remove());
+    $('libxSearch').addEventListener('input', e => { lib.q = e.target.value; libRender(); });
+    $('libxSort').addEventListener('change', e => { lib.sort = e.target.value; libRender(); });
+    $('libxNewFolder').addEventListener('click', libNewFolder);
+    $('libxUpload').addEventListener('click', () => { if(!lib.busy) $('libxFiles').click(); });
+    $('libxFiles').addEventListener('change', e => { const files = Array.from(e.target.files || []); e.target.value = ''; if(files.length) libBatchCreate(files); });
+    $('libxExportFolder').addEventListener('click', () => {
+      const list = lib.metas.filter(m => libInFolder(m, lib.folder));
+      if(!list.length) return toast('Deze map is leeg');
+      libBatchExport(list);
+    });
+    $('libxFolders').addEventListener('click', libFolderClick);
+    $('libxList').addEventListener('click', libListClick);
+    $('libxList').addEventListener('change', e => {
+      const c = e.target.closest('.libx-check'); if(!c) return;
+      if(c.checked) lib.sel.add(c.dataset.id); else lib.sel.delete(c.dataset.id);
+      libRenderSelbar();
+    });
+    $('libxSelbar').addEventListener('click', libSelbarClick);
+    // slepen van liedjes rechtstreeks op de bibliotheek
+    p.addEventListener('dragover', e => { e.preventDefault(); });
+    p.addEventListener('drop', e => { e.preventDefault(); const files = Array.from(e.dataTransfer.files || []).filter(f => /audio|\.(mp3|wav|flac|ogg|m4a)$/i.test(f.type + f.name)); if(files.length && !lib.busy) libBatchCreate(files); });
+    await libReload();
+    $('libxSearch').focus();
+  }
+  async function libReload(){ lib.metas = await listCartridges(); libRender(); }
+
+  function libRender(){
+    if(!$('libPanel')) return;
+    const folders = libFolders();
+    const count = f => lib.metas.filter(m => libInFolder(m, f)).length;
+    const row = (f, label, depth, icon) => `<div class="libx-folder ${lib.folder === f ? 'sel' : ''}" data-f="${escH(f)}" style="padding-left:${10 + depth * 14}px">
+        <span>${icon} ${escH(label)}</span><span class="libx-n">${count(f)}</span>
+        ${f && f !== '*' ? `<span class="libx-fmenu" data-act="fmenu" data-f="${escH(f)}" title="Map hernoemen of verwijderen">⋯</span>` : ''}</div>`;
+    $('libxFolders').innerHTML = row('*', 'Alle shows', 0, '🗂️') + row('', 'Zonder map', 0, '📄') +
+      folders.map(f => row(f, f.split('/').pop(), f.split('/').length - 1, '📁')).join('');
+    const vis = libVisible();
+    $('libxTitle').textContent = lib.q ? 'Zoekresultaten' : (lib.folder === '*' ? 'Alle shows' : (lib.folder === '' ? 'Zonder map' : '📁 ' + lib.folder));
+    $('libxCount').textContent = vis.length + (vis.length === 1 ? ' show' : ' shows');
+    $('libxExportFolder').textContent = lib.folder === '*' ? '⬇ Exporteer alles' : '⬇ Exporteer deze map';
+    $('libxList').innerHTML = vis.length ? vis.map(m => `
+      <div class="libx-row ${m.id === currentCartridge.id ? 'open' : ''}" data-id="${m.id}">
+        <input type="checkbox" class="libx-check" data-id="${m.id}" ${lib.sel.has(m.id) ? 'checked' : ''}>
+        <div class="libx-thumb" ${m.thumb ? `style="background-image:url('${m.thumb}')"` : ''}>${m.thumb ? '' : '🎵'}</div>
+        <div class="libx-info" data-act="open">
+          <div class="libx-t">${escH(m.title || 'Naamloze show')}</div>
+          <div class="libx-a">${escH(m.artist || '—')} · ${(m.songs || []).length} liedje(s) · ${m.cues} blokken${m.auto ? ' · ⚡ AUTO' : ''}</div>
+          <div class="libx-tags">${m.folder ? `<span class="libx-chip f">📁 ${escH(m.folder)}</span>` : ''}${(m.tags || []).map(t => `<span class="libx-chip">#${escH(t)}</span>`).join('')}</div>
+        </div>
+        <div class="libx-date">${m.savedAt ? new Date(m.savedAt).toLocaleDateString('nl-BE') : ''}</div>
+        <div class="libx-acts">
+          <button type="button" class="libx-btn primary sm" data-act="open">Openen</button>
+          <button type="button" class="libx-btn sm" data-act="move" title="Naar een andere map">📁</button>
+          <button type="button" class="libx-btn sm" data-act="tags" title="Categorieën">#</button>
+          <button type="button" class="libx-btn sm" data-act="rename" title="Naam en artiest">✏️</button>
+          <button type="button" class="libx-btn sm" data-act="dup" title="Kopie maken">⧉</button>
+          <button type="button" class="libx-btn sm" data-act="export" title="Alleen deze show exporteren">⬇</button>
+          <button type="button" class="libx-btn sm danger" data-act="del" title="Verwijderen">🗑</button>
+        </div>
+      </div>`).join('')
+      : `<div class="libx-empty">${lib.q ? 'Niets gevonden voor “' + escH(lib.q) + '”.' : 'Nog geen shows in deze map.<br><br>Sleep liedjes hierheen of klik op <b>⬆ Liedjes uploaden</b>: voor elk liedje wordt automatisch een volledige show gemaakt.'}</div>`;
+    libRenderSelbar();
+  }
+  function libRenderSelbar(){
+    const n = [...lib.sel].filter(id => lib.metas.some(m => m.id === id)).length;
+    const bar = $('libxSelbar'); if(!bar) return;
+    bar.innerHTML = n ? `<b>${n} geselecteerd</b>
+      <button type="button" class="libx-btn sm" data-act="selmove">📁 Naar map…</button>
+      <button type="button" class="libx-btn sm" data-act="seltag">＃ Categorie toevoegen…</button>
+      <button type="button" class="libx-btn sm" data-act="selauto">⚡ Opnieuw AUTO maken</button>
+      <button type="button" class="libx-btn sm" data-act="selexport">⬇ Exporteren</button>
+      <button type="button" class="libx-btn sm danger" data-act="seldel">🗑 Verwijderen</button>
+      <button type="button" class="libx-btn sm ghost" data-act="selnone">✕ Selectie wissen</button>`
+      : `<span class="libx-dim">Tip: vink shows aan om ze samen te verplaatsen, een categorie te geven of te exporteren.</span>
+         <button type="button" class="libx-btn sm ghost" data-act="selall">Alles hier selecteren</button>`;
+  }
+  function libPickFolder(title, cur){
+    const folders = libFolders();
+    const ans = prompt(title + '\n\nBestaande mappen:\n' + (folders.length ? folders.map(f => '• ' + f).join('\n') : '(nog geen)') +
+      '\n\nTyp de naam van de map (nieuwe map mag ook, submap met / zoals "Feest/2026"). Leeg = zonder map.', cur || '');
+    if(ans === null) return null;
+    return ans.split('/').map(s => s.trim()).filter(Boolean).join('/');
+  }
+  async function libNewFolder(){
+    const base = lib.folder !== '*' && lib.folder ? lib.folder + '/' : '';
+    const name = prompt('Naam van de nieuwe map' + (base ? ' (in ' + lib.folder + ')' : '') + ':\nbv. Kerst, Michael Jackson, Festival, Party');
+    if(!name || !name.trim()) return;
+    const f = base + name.split('/').map(s => s.trim()).filter(Boolean).join('/');
+    libSaveFolders(libFolders().concat([f]));
+    lib.folder = f; libRender();
+  }
+  async function libUpdateShows(ids, change){
+    for(const id of ids){
+      const cart = await libGet(id); if(!cart) continue;
+      change(cart);
+      await libPut(cart);
+      if(cart.id === currentCartridge.id){ ['folder', 'tags', 'title', 'artist'].forEach(k => { currentCartridge[k] = cart[k]; }); titleIn.value = cart.title || ''; artistIn.value = cart.artist || ''; }
+    }
+    await libReload(); refreshLibrary();
+  }
+  async function libFolderClick(e){
+    const menu = e.target.closest('[data-act="fmenu"]');
+    if(menu){
+      e.stopPropagation();
+      const f = menu.dataset.f;
+      const ans = prompt('Map "' + f + '"\n\nTyp een nieuwe naam om te hernoemen.\nTyp VERWIJDER om de map weg te doen (de shows blijven bewaard, ze gaan naar "Zonder map").', f);
+      if(ans === null || ans.trim() === f) return;
+      const inF = lib.metas.filter(m => libInFolder(m, f)).map(m => m.id);
+      if(ans.trim().toUpperCase() === 'VERWIJDER'){
+        libSaveFolders(libFolders().filter(x => x !== f && !x.startsWith(f + '/')));
+        await libUpdateShows(inF, c => { c.folder = ''; });
+        lib.folder = '*';
+      }else{
+        const nf = ans.split('/').map(s => s.trim()).filter(Boolean).join('/'); if(!nf) return;
+        libSaveFolders(libFolders().map(x => x === f ? nf : (x.startsWith(f + '/') ? nf + x.slice(f.length) : x)));
+        await libUpdateShows(inF, c => { c.folder = nf + (c.folder || '').slice(f.length); });
+        lib.folder = nf;
+      }
+      libRender(); return;
+    }
+    const row = e.target.closest('.libx-folder'); if(!row) return;
+    lib.folder = row.dataset.f; lib.q = ''; $('libxSearch').value = ''; libRender();
+  }
+  async function libListClick(e){
+    const row = e.target.closest('.libx-row'); if(!row || e.target.closest('.libx-check')) return;
+    const act = (e.target.closest('[data-act]') || {}).dataset ? e.target.closest('[data-act]') && e.target.closest('[data-act]').dataset.act : null;
+    const id = row.dataset.id, m = lib.metas.find(x => x.id === id);
+    if(!act || !m) return;
+    if(act === 'open'){
+      const full = await libGet(id); if(!full) return;
+      await loadCartridge(full); $('libPanel') && $('libPanel').remove();
+      toast('Geopend: ' + (full.title || 'show') + ' — pas hem gerust aan, alles wordt automatisch bewaard');
+    }else if(act === 'move'){
+      const f = libPickFolder('Naar welke map moet "' + (m.title || 'show') + '"?', m.folder); if(f === null) return;
+      await libUpdateShows([id], c => { c.folder = f; });
+    }else if(act === 'tags'){
+      const ans = prompt('Categorieën voor "' + (m.title || 'show') + '", gescheiden door komma\'s\n(bv. kerst, rustig, dansen)', (m.tags || []).join(', '));
+      if(ans === null) return;
+      await libUpdateShows([id], c => { c.tags = [...new Set(ans.split(',').map(s => s.trim()).filter(Boolean))]; });
+    }else if(act === 'rename'){
+      const t = prompt('Naam van de show:', m.title || ''); if(t === null) return;
+      const a = prompt('Artiest:', m.artist || ''); if(a === null) return;
+      await libUpdateShows([id], c => { c.title = t.trim(); c.artist = a.trim(); });
+    }else if(act === 'dup'){
+      const cart = await libGet(id); if(!cart) return;
+      cart.id = uid(); cart.title = (cart.title || 'Show') + ' (kopie)'; cart.savedAt = Date.now();
+      await libPut(cart); await libReload(); refreshLibrary(); toast('Kopie gemaakt');
+    }else if(act === 'export'){
+      libBatchExport([m]);
+    }else if(act === 'del'){
+      if(!confirm('Show "' + (m.title || 'Naamloze show') + '" definitief verwijderen? Dit kan niet ongedaan gemaakt worden.')) return;
+      await deleteCartridgeFromStorage(id); lib.sel.delete(id);
+      if(id === currentCartridge.id) currentCartridge.id = null;
+      await libReload(); refreshLibrary();
+    }
+  }
+  async function libSelbarClick(e){
+    const b = e.target.closest('[data-act]'); if(!b) return;
+    const ids = [...lib.sel].filter(id => lib.metas.some(m => m.id === id));
+    const act = b.dataset.act;
+    if(act === 'selall'){ libVisible().forEach(m => lib.sel.add(m.id)); libRender(); }
+    else if(act === 'selnone'){ lib.sel.clear(); libRender(); }
+    else if(act === 'selmove'){ const f = libPickFolder('Naar welke map moeten de ' + ids.length + ' shows?', lib.folder !== '*' ? lib.folder : ''); if(f === null) return; await libUpdateShows(ids, c => { c.folder = f; }); }
+    else if(act === 'seltag'){
+      const ans = prompt('Welke categorie(ën) toevoegen aan ' + ids.length + ' shows? (komma\'s ertussen)'); if(!ans) return;
+      const add = ans.split(',').map(s => s.trim()).filter(Boolean);
+      await libUpdateShows(ids, c => { c.tags = [...new Set((c.tags || []).concat(add))]; });
+    }
+    else if(act === 'selexport') libBatchExport(lib.metas.filter(m => ids.includes(m.id)));
+    else if(act === 'selauto') libBatchReauto(ids);
+    else if(act === 'seldel'){
+      if(!confirm(ids.length + ' shows definitief verwijderen? Dit kan niet ongedaan gemaakt worden.')) return;
+      for(const id of ids){ await deleteCartridgeFromStorage(id); if(id === currentCartridge.id) currentCartridge.id = null; }
+      lib.sel.clear(); await libReload(); refreshLibrary();
+    }
+  }
+
+  function libProgress(text, frac, canCancel){
+    const el = $('libxProgress'); if(!el) return;
+    if(text === null){ el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = `<div class="libx-ptext">${escH(text)}</div><div class="libx-pbar"><i style="width:${Math.round((frac || 0) * 100)}%"></i></div>
+      ${canCancel ? '<button type="button" class="libx-btn sm ghost" id="libxCancel">Stoppen na dit liedje</button>' : ''}`;
+    const c = $('libxCancel'); if(c) c.onclick = () => { lib.cancel = true; c.textContent = 'Wordt gestopt…'; };
+  }
+  function libParseName(fileName){
+    let base = fileName.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    base = base.replace(/^\d{1,3}\s*[-.)]\s*/, '');               // "01 - " tracknummer weg
+    const m = base.match(/^(.+?)\s+[-–]\s+(.+)$/);
+    return m ? {artist: m[1].trim().slice(0, 40), title: m[2].trim().slice(0, 40)} : {artist: '', title: base.slice(0, 40)};
+  }
+  function libResetEditorTo(cart){
+    stopPlayback();
+    currentCartridge = cart;
+    audioEdits = cloneAudioEdits(currentCartridge.audioEdits);
+    audioBuffer = null; audioBuffers = {}; activePlaybackSongCueId = null;
+    analysisCache.clear();
+    titleIn.value = cart.title || ''; artistIn.value = cart.artist || ''; syncAccentInput();
+    artworkSlot.style.backgroundImage = '';
+  }
+
+  // Veel liedjes tegelijk: per liedje een eigen show, volledig automatisch gemaakt en bewaard
+  async function libBatchCreate(files){
+    if(lib.busy) return;
+    lib.busy = true; lib.cancel = false;
+    const folder = lib.folder === '*' ? '' : lib.folder;
+    const auto = {autoLevel: currentCartridge.autoLevel, autoSens: currentCartridge.autoSens, autoPulse: currentCartridge.autoPulse,
+                  autoLayout: currentCartridge.autoLayout, safeLight: currentCartridge.safeLight, autoLead: currentCartridge.autoLead, autoColorMode: currentCartridge.autoColorMode};
+    let made = 0, failed = [], lastId = null;
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      for(let i = 0; i < files.length; i++){
+        if(lib.cancel) break;
+        const file = files[i], nm = libParseName(file.name);
+        libProgress('Show ' + (i + 1) + ' van ' + files.length + ': ' + file.name + ' — muziek beluisteren en lichtshow ontwerpen…', i / files.length, true);
+        await yieldUI();
+        try{
+          const cart = blankCartridge();
+          cart.id = uid(); cart.title = nm.title; cart.artist = nm.artist; cart.folder = folder; cart.tags = [];
+          Object.keys(auto).forEach(k => { if(auto[k] !== undefined) cart[k] = auto[k]; });
+          libResetEditorTo(cart);
+          await addSongFromFile(file);
+          const rep = await runAuto({});
+          if(!rep) throw new Error('AUTO kon niets maken');
+          syncAudioEditsToCartridge();
+          if(!(await saveCartridgeToStorage(currentCartridge))) throw new Error('bewaren mislukt');
+          made++; lastId = currentCartridge.id;
+        }catch(err){ console.error(err); failed.push(file.name); }
+        analysisCache.clear();
+      }
+    }finally{
+      lib.busy = false;
+      libProgress(null);
+      if(lastId){ const full = await libGet(lastId); if(full) await loadCartridge(full); }
+      await libReload(); refreshLibrary();
+      toast(made + ' show(s) gemaakt' + (folder ? ' in 📁 ' + folder : '') + (failed.length ? ' — niet gelukt: ' + failed.join(', ') : '') + (lib.cancel ? ' (gestopt)' : ''), 7000);
+    }
+  }
+
+  // AUTO opnieuw laten maken voor gekozen shows (bv. na een nieuwe versie van de editor)
+  async function libBatchReauto(ids){
+    if(lib.busy) return;
+    lib.busy = true; lib.cancel = false; let done = 0;
+    try{
+      for(let i = 0; i < ids.length; i++){
+        if(lib.cancel) break;
+        const cart = await libGet(ids[i]); if(!cart) continue;
+        libProgress('AUTO opnieuw ' + (i + 1) + '/' + ids.length + ': ' + (cart.title || 'show'), i / ids.length, true);
+        await loadCartridge(cart);
+        if(!Object.values(audioBuffers).length) continue;
+        if(await runAuto({reanalyse: true})){ await saveCartridgeToStorage(currentCartridge); done++; }
+      }
+    }finally{
+      lib.busy = false; libProgress(null); await libReload(); refreshLibrary();
+      toast(done + ' show(s) opnieuw gemaakt', 5000);
+    }
+  }
+
+  // Een hele map (of selectie) exporteren: elke show krijgt zijn eigen map shows/<naam>/ op de SD-kaart
+  async function libBatchExport(metas){
+    if(lib.busy) return;
+    let root = null;
+    if(window.showDirectoryPicker){
+      try{ root = await window.showDirectoryPicker({mode:'readwrite'}); }
+      catch(err){ if(err && err.name === 'AbortError') return; root = null; }
+    }else if(metas.length > 8 && !confirm('Je browser kan niet rechtstreeks naar een map schrijven, dus alles komt in één groot ZIP-bestand (' + metas.length + ' shows). Dat kan heel groot worden. Doorgaan?\n\nTip: met Chrome of Edge kun je meteen de SD-kaart kiezen.')) return;
+    lib.busy = true; lib.cancel = false;
+    const used = new Set(), zipFiles = [], problems = [];
+    let done = 0;
+    try{
+      for(let i = 0; i < metas.length; i++){
+        if(lib.cancel) break;
+        libProgress('Exporteren ' + (i + 1) + '/' + metas.length + ': ' + (metas[i].title || 'show'), i / metas.length, true);
+        const cart = await libGet(metas[i].id); if(!cart) continue;
+        await loadCartridge(cart);
+        const res = await buildExportFiles();
+        if(res.missing) problems.push((cart.title || 'show') + ' (' + res.missing + ' liedje(s) zonder geluid)');
+        let slug = res.slug, k = 2; while(used.has(slug)) slug = res.slug + '-' + (k++); used.add(slug);
+        if(root) await writeShowToDir(root, slug, res.files);
+        else for(const f of res.files) zipFiles.push({name: 'shows/' + slug + '/' + f.name, data: new Uint8Array(await f.blob.arrayBuffer())});
+        done++;
+      }
+      if(!root && zipFiles.length){
+        const fname = (lib.folder && lib.folder !== '*' ? slugify(lib.folder) : 'shows') + '.zip';
+        downloadBlob(zipStore(zipFiles), fname);
+      }
+    }catch(err){
+      console.error(err); toast('Export gestopt: ' + (err && err.message || err), 7000);
+    }finally{
+      lib.busy = false; libProgress(null); await libReload();
+      toast(done + ' show(s) geëxporteerd' + (root ? ' naar de map shows/' : ' in een ZIP') + (problems.length ? ' — let op: ' + problems.join(', ') : ''), 8000);
+    }
+  }
+  $('libOpenBtn').addEventListener('click', openLibrary);
+
   $('exportBtn').addEventListener('click', exportEspCompact);
   $('autoBtn').addEventListener('click', openAutoPanel);
   $('fxBtn').addEventListener('click', openFxLibrary);
