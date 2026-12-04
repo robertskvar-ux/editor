@@ -4627,8 +4627,9 @@ button:focus-visible,
     const FIX = {groen:'#00FF30', cyaan:'#00D8FF', geel:'#FFC800', oranje:'#FF6000', rood:'#FF0000', blauw:'#0030FF', amber:'#FFA000'};
     // GEEN GEEL: de strip telt kleuren op, dus groen + rood/oranje werd geel. Daarom geen geel/amber meer, en accenten
     // krijgen dezelfde kleur als de achtergrond van dat stuk (dan wordt het gewoon feller, niet een andere kleur).
-    const BG_PAIRS = {dromerig: [['cyaan','cyaan']], pulserend: [['cyaan','groen'], ['groen','groen']], groovy: [['groen','groen'], ['cyaan','cyaan']],
-                      glinsterend: [['cyaan','cyaan']], spanning: [['oranje','oranje']], euforisch: [['groen','cyaan'], ['cyaan','cyaan']], stuwend: [['oranje','oranje'], ['cyaan','cyaan']]};
+    // weinig blauw: cyaan alleen nog voor dromerige stukken, de rest groen en oranje
+    const BG_PAIRS = {dromerig: [['groen','groen'], ['cyaan','cyaan']], pulserend: [['groen','groen'], ['oranje','oranje']], groovy: [['groen','groen'], ['oranje','oranje']],
+                      glinsterend: [['groen','groen']], spanning: [['oranje','oranje']], euforisch: [['oranje','oranje'], ['groen','groen']], stuwend: [['oranje','oranje'], ['groen','groen']]};
     const DRUM_SOFT = {};
     const accentColOf = sec => { const pairs = BG_PAIRS[sec.vibe] || BG_PAIRS.groovy; return FIX[pairs[(sec.cid || 0) % pairs.length][0]]; };   // zelfde kleur als de achtergrond
     const drumColOf = sec => (sec.type === 'drop' || sec.type === 'high') ? FIX.rood : accentColOf(sec);
@@ -4993,7 +4994,7 @@ button:focus-visible,
         if(kk > KTHR && !(sec.type === 'calm' && kk < 0.5)){
           // DOEM: een harde kick = de HELE strip flitst fel op (bijna wit, met een tint van dit stuk) en dooft snel uit
           if(drumPart && kk > [0.85, 0.8, 0.72][SENS] && (dn || kk > 0.92)){   // alleen de echt harde klappen
-            const fc = mixHex(sec.type === 'drop' || sec.type === 'high' ? '#FFFFFF' : accentColOf(sec), '#FFFFFF', 0.55);
+            const fc = '#FF0000';                       // DOEM = extra rood over de hele strip
             add(80 + 15 * kk, 'led-hits', ts, next * 0.7, {pattern:'solid', stops: S1(fc), bright: 100, fadeIn: 0.005, fadeOut: next * 0.65});
             lastHit = beats[i]; n++; return;
           }
@@ -5100,11 +5101,11 @@ button:focus-visible,
         });
         merged.forEach(m => {
           const lv = m.lvlSum / m.n, pt = m.pSum / m.n;
-          const pos = 0.22 + 0.56 * pt, w = 0.07 + 0.13 * lv;                // hogere noot = verder naar rechts, luider = breder
+          const pos = 0.22 + 0.56 * pt, w = 0.04 + 0.07 * lv;                // hogere noot = verder naar rechts, luider = breder
           const col = byMusic ? mixHex('#1424FF', '#3AA8FF', pt)        // zang = blauw: lage noten diepblauw, hoge lichtblauw
                               : mixHex(leadCol, Cs[1], 0.35 * (1 - pt));
           const dur = m.z - m.a;
-          add(68, 'led-lead', m.a, dur + 0.04, {pattern:'gradient', bright: Math.round(45 + 50 * lv), react: o.pulse ? 20 : 0,
+          add(68, 'led-lead', m.a, dur + 0.04, {pattern:'gradient', bright: Math.round(35 + 40 * lv), react: o.pulse ? 20 : 0,
             zoneFrom: Math.max(0, Math.round((pos - w) * 100)), zoneTo: Math.min(100, Math.round((pos + w) * 100)),
             stops: [{p:0, c:BLACK}, {p:0.3, c:col}, {p:0.5, c:mixHex(col, '#FFFFFF', 0.1)}, {p:0.7, c:col}, {p:1, c:BLACK}],
             fadeIn: Math.min(0.08, dur / 3), fadeOut: Math.min(0.12, dur / 3)});
