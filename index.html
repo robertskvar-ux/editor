@@ -4266,10 +4266,45 @@ button:focus-visible,
         f = z + 1;
       }
     }
+    // HERKENBARE STUKJES ("hooks"): er komt iets nieuws bij (een riff, melodietje, synth) dat dan blijft herhalen.
+    // We zoeken maten waar het midden- of hoge geluid duidelijk bijkomt en een tijdje blijft. Gelijkaardige stukjes krijgen hetzelfde nummer (id),
+    // zodat ze telkens met hetzelfde herkenbare licht terugkomen.
+    const hooks = [];
+    {
+      const fr = j => [Math.round(beatT[bars[j].b0] * AN_FPS), Math.round((bars[j].b1 < beatT.length ? beatT[bars[j].b1] : duration) * AN_FPS)];
+      const mean = (arr, a, z) => { let s = 0, c = 0; for(let i = Math.max(0, a); i < Math.min(arr.length, z); i++){ s += arr[i]; c++; } return c ? s / c : 0; };
+      const rawM = bars.map((b, j) => { const [a, z] = fr(j); return mean(oM, a, z) + 0.5 * mean(M, a, z); });
+      const rawH = bars.map((b, j) => { const [a, z] = fr(j); return mean(oH, a, z) + 0.5 * mean(H, a, z); });
+      const nz = arr => { const lo = anPctl(arr, 0.05), hi = anPctl(arr, 0.95); return arr.map(v => clamp01((v - lo) / Math.max(1e-6, hi - lo))); };
+      const fM = nz(rawM), fH = nz(rawH);
+      const avg = (arr, a, z) => mean(arr, a, z);
+      let j = 2;
+      while(j < bars.length - 1){
+        let hit = null;
+        [['m', fM], ['h', fH]].forEach(([key, arr]) => {
+          const now = avg(arr, j, j + 2), before = avg(arr, j - 2, j);
+          if(now > before * 1.35 + 0.02 && now - before > 0.16 && (!hit || now - before > hit.d)) hit = {key, arr, now, d: now - before};
+        });
+        if(!hit){ j++; continue; }
+        let e = j + 2; while(e < bars.length && e - j < 16 && hit.arr[e] >= 0.75 * hit.now) e++;
+        if(hit.arr[j] < 0.6 * hit.now && j + 1 < e) j++;      // begin op de maat waar het echt binnenkomt
+        if(e - j >= 2){
+          const prof = [Math.round(avg(fM, j, e) * 3), Math.round(avg(fH, j, e) * 3), hit.key].join('');
+          let id = hooks.findIndex(x => x.prof === prof); if(id < 0) id = hooks.length ? Math.max(...hooks.map(x => x.id)) + 1 : 0; else id = hooks[id].id;
+          const t0 = beatT[bars[j].b0], t1 = e < bars.length ? beatT[bars[e].b0] : duration;
+          const want = hit.key === 'm' ? 1 : 0;              // middentonen = riff/melodie, hoog = synth/klokjes
+          void want;
+          const notes = pulses.filter(p => p.t >= t0 - 0.05 && p.t < t1).map(p => p.t);   // de noten vallen vaak samen met de drums, dus alle tikjes tellen
+          hooks.push({t0, t1, id, prof, notes});
+        }
+        j = e;
+      }
+    }
+
     // waar is er muziek? (per 0,25 s) -> daar mag de strip nooit helemaal donker zijn
     const audible = [];
     { const stp = Math.round(0.25 * AN_FPS); for(let f = 0; f < n; f += stp){ let s = 0, c = 0; for(let i = f; i < Math.min(n, f + stp); i++){ s += F[i]; c++; } audible.push(c && s / c > 0.05 ? 1 : 0); } }
-    return {audible, bpm, beatLen: 60 / bpm, beats: beatT, down, kick: Array.from(kick), snare: Array.from(snare), hats: Array.from(hats),
+    return {hooks, audible, bpm, beatLen: 60 / bpm, beats: beatT, down, kick: Array.from(kick), snare: Array.from(snare), hats: Array.from(hats),
             loudB, hiB, pulses, sustain, bars, sections: secs, style, duration, avgLevel, regular};
   }
 
@@ -4598,7 +4633,8 @@ button:focus-visible,
       if(p.fadeIn) p.fadeIn = Math.min(p.fadeIn, (e - s) * 0.6);
       if(p.fadeOut) p.fadeOut = Math.min(p.fadeOut, e - s);
       const grp = p._grp; delete p._grp;
-      ev.push({pri: pri + (grp ? 0 : rnd() * 0.01), layer, grp, paint: p.pattern === 'paint', cue: mkLed(layer, s, e - s, p)});
+      const hook = p._hook; delete p._hook;
+      ev.push({pri: pri + (grp ? 0 : rnd() * 0.01), layer, grp, hook, paint: p.pattern === 'paint', cue: mkLed(layer, s, e - s, p)});
     };
     const hit = (pri, ts, dur, col, bright) => add(pri, 'led-hits', ts, dur, {pattern:'solid', stops: S1(col), bright, zoneFrom: HZ[0], zoneTo: HZ[1], fadeOut: dur});
     const barT = j => j < bars.length ? bars[j].t0 : an.duration;
@@ -5148,6 +5184,26 @@ button:focus-visible,
     if(bg.length){ const lastBg = bg[bg.length - 1].cue; lastBg.fadeOut = Math.min(3, lastBg.dur * 0.6); }
 
     // ÉÉN HOOFDROL TEGELIJK
+    /* ---- Herkenbare stukjes: als er een riff/melodietje bijkomt, krijgt het zijn EIGEN licht. Bij binnenkomst een opvallend moment,
+            en dan op elke noot van dat stukje een vonk aan de zijkanten in een vast patroon. Komt hetzelfde stukje later terug,
+            dan komt ook hetzelfde licht terug (herkenbaar), maar het reageert echt op wat je hoort. ---- */
+    if(byMusic && L > 0 && an.hooks){
+      const POS = [[[4, 14], [86, 96]], [[2, 12], [30, 40], [60, 70], [88, 98]], [[86, 96], [62, 72], [28, 38], [4, 14]], [[44, 56], [4, 14], [86, 96]]];
+      an.hooks.forEach(hk => {
+        const hc = mixHex(wheelAt(hk.t0, 5), '#FFFFFF', 0.25), pos = POS[hk.id % POS.length];
+        // binnenkomst: kort "wauw"-moment
+        add(93, 'led-fx', hk.t0 - HIT_LEAD, Math.min(2 * an.beatLen, hk.t1 - hk.t0), {pattern:'paint', anim: hk.id % 2 ? 'wipeinout' : 'center',
+          pix: pixRadial(hc, darken(hc, 0.6)), bright: 90, fadeOut: an.beatLen});
+        let last = -1, k = 0;
+        hk.notes.forEach(t => {
+          if(t - last < 0.11) return; last = t;
+          const z = pos[k++ % pos.length], len = Math.min(0.35, an.beatLen * 0.6);
+          add(70, 'led-x', t - HIT_LEAD, len, {pattern:'gradient', stops: G([darken(hc, 0.5), hc, darken(hc, 0.5)]), bright: 85,
+            zoneFrom: z[0], zoneTo: z[1], fadeIn: 0.005, fadeOut: len * 0.9, _hook: true});
+        });
+      });
+    }
+
     /* ---- Zoals een echt concert: de lichten gaan aan bij het begin en er is een slotakkoord op het einde ---- */
     {
       const secs = an.sections, first = secs[0], last = secs[secs.length - 1], beats = an.beats;
@@ -5169,7 +5225,7 @@ button:focus-visible,
       }
     }
 
-    const accents = ev.filter(e => e.layer !== 'led-strip' && e.layer !== 'led-lead' && e.layer !== 'led-bass').sort((a, c) => c.pri - a.pri || a.cue.start - c.cue.start);
+    const accents = ev.filter(e => e.layer !== 'led-strip' && e.layer !== 'led-lead' && e.layer !== 'led-bass' && !e.hook).sort((a, c) => c.pri - a.pri || a.cue.start - c.cue.start);
     const taken = [], kept = [], grpOk = new Set(), grpNo = new Set();
     accents.forEach(e => {
       // effecten uit meerdere blokken (bv. twee lichtjes die op elkaar af lopen) horen samen: alles of niets
@@ -5182,7 +5238,7 @@ button:focus-visible,
       else if(e.grp) grpNo.add(e.grp);
     });
 
-    const all = bg.concat(kept, ev.filter(e => e.layer === 'led-lead' || e.layer === 'led-bass')).sort((a, c) => c.pri - a.pri || a.cue.start - c.cue.start);
+    const all = bg.concat(kept, ev.filter(e => e.layer === 'led-lead' || e.layer === 'led-bass' || e.hook)).sort((a, c) => c.pri - a.pri || a.cue.start - c.cue.start);
     const chosen = []; let paints = 0;
     for(const e of all){
       if(chosen.length >= budget) break;
