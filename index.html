@@ -4805,7 +4805,37 @@ button:focus-visible,
 
       /* ---- Overgangen ---- */
       const goingDown = prev && sec.level < prev.level - 0.12;
-      if(sec.type === 'drop'){
+      // een hele verzameling overgangen; welke het wordt hangt af van of het stuk harder of zachter wordt
+      const TR = {
+        gordijn:  (s, d, C, P) => add(92, 'led-fx', s, d, {pattern:'paint', anim:'center', pix: pixRadial(C[0], C[2]), bright: 85, fadeOut: d * 0.5}),
+        veeg:     (s, d, C, P) => add(88, 'led-fx', s, d, {pattern:'paint', anim:'wipein', pix: pixGrad([C[0], C[2]]), bright: 70, reverse: k % 2 === 1, fadeOut: d * 0.4}),
+        wegvegen: (s, d, C, P) => add(88, 'led-fx', s, d, {pattern:'paint', anim:'wipeout', pix: pixGrad([P[0], P[2]]), bright: 70, reverse: k % 2 === 0}),
+        botsing:  (s, d, C, P) => { const g = 'tr' + k + ':' + s, sp = spFor(Math.min(2, 1 / Math.max(0.3, d)));
+                    add(90, 'led-fx', s, d, {pattern:'chase', stops: G([C[0], darken(C[0], 0.6)]), speed: sp, bright: 85, zoneFrom: 0, zoneTo: 50, fadeOut: d * 0.4, _grp: g});
+                    add(90, 'led-fx', s, d, {pattern:'chase', stops: G([C[2], darken(C[2], 0.6)]), speed: sp, bright: 85, zoneFrom: 50, zoneTo: 100, reverse: true, fadeOut: d * 0.4, _grp: g}); },
+        vonken:   (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'sparkle', stops: G([C[0], C[2]]), speed: 95, bright: 85, fadeOut: d * 0.7}),
+        golf:     (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'wave', stops: G([C[0], BLACK, C[2]]), speed: 90, bright: 80, reverse: k % 2 === 1, fadeOut: d * 0.6}),
+        flitsdonker: (s, d, C, P) => { add(95, 'led-fx', s, Math.min(d, 0.35), {pattern:'solid', stops: S1(mixHex(C[0], '#FFFFFF', 0.5)), bright: 100, fadeIn: 0.005, fadeOut: 0.3}); },
+        blokjes:  (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'move', pix: pixBlocks([C[0], BLACK, C[2], BLACK], 4), speed: 100, bright: 75, fadeOut: d * 0.5}),
+        scheur:   (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'wipeinout', pix: pixGrad([P[0], C[0]]), bright: 75}),
+        kleurdraai: (s, d, C, P) => add(84, 'led-fx', s, d, {pattern:'paint', anim:'hue', pix: pixGrad([C[0], C[2], C[0]]), speed: 80, bright: 70, fadeOut: d * 0.5}),
+        komeet:   (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'move', pix: pixComet(C[0], 14), speed: 100, bright: 85, reverse: k % 2 === 1, fadeOut: d * 0.3}),
+        stapelen: (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'wipein', pix: pixBlocks([C[0], BLACK, C[2], BLACK], 3), bright: 80, fadeOut: d * 0.3})
+      };
+      const TR_UP = ['gordijn', 'flitsdonker', 'botsing', 'vonken', 'golf', 'stapelen'], TR_DOWN = ['wegvegen', 'scheur', 'kleurdraai', 'golf'],
+            TR_SAME = ['veeg', 'blokjes', 'komeet', 'kleurdraai', 'botsing', 'vonken', 'scheur'];
+      const pickTr = list => list[(k * 7 + cid * 3) % list.length];
+      if(byMusic && prev){
+        const P = prevC || Cs, d = Math.min(barT(sec.bar0 + 1) - t0, 4 * b);
+        const up = sec.type === 'drop' || sec.level - prev.level > 0.12, down = goingDown || sec.type === 'break' || sec.type === 'calm';
+        TR[pickTr(up ? TR_UP : down ? TR_DOWN : TR_SAME)](t0 - HIT_LEAD, up ? Math.max(b, d * 0.6) : d, Cs, P);
+        if(sec.type === 'drop' && L > 0 && !o.safe) add(94, 'led-fx', t0 + b - HIT_LEAD, b, {pattern:'strobe', stops: S1(mixHex(Cs[0], '#FFFFFF', 0.3)), speed: strobeSp(L === 2 ? 14 : 9), bright: L === 2 ? 70 : 55});
+        // binnen een stuk: elke 4 maten een kleine overgang, zodat het niet stilstaat
+        for(let bar = sec.bar0 + 4; bar < sec.bar1 - 1; bar += 4){
+          const s = barT(bar); if(!(s > t0 && s < t1)) continue;
+          TR[TR_SAME[(bar + cid) % TR_SAME.length]](s - HIT_LEAD, Math.min(2 * b, t1 - s), Cs, Cs);
+        }
+      }else if(sec.type === 'drop'){
         add(96, 'led-fx', t0 - HIT_LEAD, b, {pattern:'paint', anim:'center', pix: pixRadial(lighten(Cs[0], 0.35), Cs[1]), bright: 90, fadeOut: 0.6 * b});
         if(L > 0) add(94, 'led-fx', t0 + b - HIT_LEAD, b, {pattern:'strobe', stops: S1(lighten(Cs[0], 0.15)), speed: strobeSp(L === 2 ? 14 : 9), bright: L === 2 ? 70 : 55});
       }else if(prev && sec.type === 'break'){
@@ -4926,6 +4956,22 @@ button:focus-visible,
           add(pri, 'led-hits', ts, len, {pattern:'wave', stops: G([col, BLACK]), speed: sp, bright, zoneFrom: 0, zoneTo: 50, reverse: true, fadeOut: len * 0.8, _grp: g});
           add(pri, 'led-hits', ts, len, {pattern:'wave', stops: G([col, BLACK]), speed: sp, bright, zoneFrom: 50, zoneTo: 100, fadeOut: len * 0.8, _grp: g});
         }
+        else if(style === 'doublezip'){  // twee strepen kort na elkaar
+          const g = GRP();
+          add(pri, 'led-hits', ts, len * 0.55, {pattern:'chase', stops: G([col, BLACK]), bright, speed: 100, fadeOut: len * 0.2, _grp: g});
+          add(pri, 'led-hits', ts + len * 0.45, len * 0.55, {pattern:'chase', stops: G([col2, BLACK]), bright, speed: 100, reverse: true, fadeOut: len * 0.2, _grp: g});
+        }
+        else if(style === 'bars')       // lopende balkjes
+          add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'chase', pix: pixBlocks([col, BLACK, BLACK], 3), speed: 100, bright, reverse: n % 2 === 1, fadeOut: len * 0.5});
+        else if(style === 'edgeflash'){ // de twee uiteinden flitsen
+          const g = GRP();
+          add(pri, 'led-hits', ts, len, {pattern:'gradient', stops: G([col, BLACK]), bright, zoneFrom: 0, zoneTo: 35, fadeIn: 0.01, fadeOut: len * 0.8, _grp: g});
+          add(pri, 'led-hits', ts, len, {pattern:'gradient', stops: G([BLACK, col]), bright, zoneFrom: 65, zoneTo: 100, fadeIn: 0.01, fadeOut: len * 0.8, _grp: g});
+        }
+        else if(style === 'scrollhit')  // kleuren die voorbij schuiven
+          add(pri, 'led-hits', ts, len, {pattern:'scroll', stops: G([col, BLACK, col2, BLACK]), speed: 100, bright, reverse: n % 2 === 1, fadeOut: len * 0.7});
+        else if(style === 'centerline') // een smalle lijn in het midden die openklapt
+          add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'center', pix: pixGrad([col, col2, col]), bright, fadeOut: len * 0.6});
         else if(style === 'strobeburst')  // heel kort snel flikkeren (alleen als veilig licht uit staat)
           add(pri, 'led-hits', ts, Math.min(len, 0.3), {pattern:'strobe', stops: S1(col), speed: strobeSp(14), bright: Math.round(bright * 0.85)});
         else if(style === 'wide') add(pri, 'led-hits', ts, len, {pattern:'solid', stops: S1(col), bright: Math.round(bright * 0.8), fadeOut: len});
@@ -4939,13 +4985,14 @@ button:focus-visible,
       // uit een grote verzameling, zodat het steeds verandert maar wel bij elkaar past.
       const KTHR = [0.35, 0.22, 0.12][SENS], DC = drumColOf(sec);
       const POOL = ['burst', 'laser', 'swing', 'collide', 'blocks', 'ripple', 'zip', 'scatter', 'triple', 'mirrorwave', 'comet', 'stack',
-                    'wipeout', 'twinkle', 'blinkblocks', 'flicker', 'breathe', 'sweep', 'pingpong', 'split'].concat(o.safe ? [] : ['strobeburst']);
-      const CALM_POOL = ['breathe', 'ripple', 'swing', 'burst', 'twinkle', 'comet', 'triple'];
+                    'wipeout', 'twinkle', 'blinkblocks', 'flicker', 'breathe', 'sweep', 'pingpong', 'split',
+                    'doublezip', 'bars', 'edgeflash', 'scrollhit', 'centerline'].concat(o.safe ? [] : ['strobeburst']);
+      const CALM_POOL = ['breathe', 'ripple', 'swing', 'burst', 'twinkle', 'comet', 'triple', 'scrollhit', 'centerline', 'edgeflash'];
       const pool = drumPart ? POOL : CALM_POOL;
       const drumBeat = (i, ts, kk, sn, dn, next, phraseNo) => {
         if(kk > KTHR && !(sec.type === 'calm' && kk < 0.5)){
           // DOEM: een harde kick = de HELE strip flitst fel op (bijna wit, met een tint van dit stuk) en dooft snel uit
-          if(drumPart && kk > [0.7, 0.6, 0.5][SENS]){
+          if(drumPart && kk > [0.85, 0.8, 0.72][SENS] && (dn || kk > 0.92)){   // alleen de echt harde klappen
             const fc = mixHex(sec.type === 'drop' || sec.type === 'high' ? '#FFFFFF' : accentColOf(sec), '#FFFFFF', 0.55);
             add(80 + 15 * kk, 'led-hits', ts, next * 0.7, {pattern:'solid', stops: S1(fc), bright: 100, fadeIn: 0.005, fadeOut: next * 0.65});
             lastHit = beats[i]; n++; return;
