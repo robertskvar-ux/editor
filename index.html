@@ -4944,6 +4944,12 @@ button:focus-visible,
       const pool = drumPart ? POOL : CALM_POOL;
       const drumBeat = (i, ts, kk, sn, dn, next, phraseNo) => {
         if(kk > KTHR && !(sec.type === 'calm' && kk < 0.5)){
+          // DOEM: een harde kick = de HELE strip flitst fel op (bijna wit, met een tint van dit stuk) en dooft snel uit
+          if(drumPart && kk > [0.7, 0.6, 0.5][SENS]){
+            const fc = mixHex(sec.type === 'drop' || sec.type === 'high' ? '#FFFFFF' : accentColOf(sec), '#FFFFFF', 0.55);
+            add(80 + 15 * kk, 'led-hits', ts, next * 0.7, {pattern:'solid', stops: S1(fc), bright: 100, fadeIn: 0.005, fadeOut: next * 0.65});
+            lastHit = beats[i]; n++; return;
+          }
           const so = phraseNo * 5 + cid * 3 + secOff;
           const style = dn ? pool[so % pool.length] : pool[(so + 2 + phraseNo % 4) % pool.length];
           const bright = Math.round(Math.min(100, (drumPart ? 55 : 35) + 40 * kk + (sec.type === 'drop' && dn ? 8 : 0)));
@@ -5228,6 +5234,7 @@ button:focus-visible,
       list.sort((a, c) => a.start - c.start);
       let origPrev = null, variant = 0, prevSig = null, run = 0, k = 0;
       list.forEach(c => {
+        if(keepDrumColour && c.lane === 'led-hits' && c.pattern === 'solid') return;   // de DOEM-flits mag altijd hetzelfde blijven
         k++;
         const orig = JSON.stringify({pattern: c.pattern, anim: c.anim, pix: c.pix, stops: c.stops, zoneFrom: c.zoneFrom, zoneTo: c.zoneTo, reverse: c.reverse, speed: c.speed});
         const origSig = cueSig(c);
