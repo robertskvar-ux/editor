@@ -4626,9 +4626,12 @@ button:focus-visible,
     // VASTE KLEUREN: zuivere kleuren, geen rare mengtinten. Rood = drums op de harde momenten, blauw = zang.
     const FIX = {groen:'#00FF30', cyaan:'#00D8FF', geel:'#FFC800', oranje:'#FF6000', rood:'#FF0000', blauw:'#0030FF', amber:'#FFA000', paars:'#9000FF', roze:'#FF0080'};
     // alle kleuren, om de beurt per stuk van het liedje; blauw komt maar af en toe
-    const WHEEL = ['groen', 'oranje', 'paars', 'rood', 'geel', 'roze', 'groen', 'oranje', 'cyaan', 'rood'];
+    const WHEEL = ['groen', 'oranje', 'paars', 'rood', 'geel', 'roze', 'groen', 'cyaan', 'oranje', 'paars'];
     const songOff = Math.abs(Math.round(o.songHue || 0)) % WHEEL.length;
-    const wheelOf = sec => FIX[WHEEL[(Math.max(0, an.sections.indexOf(sec)) * 3 + (sec.cid || 0) + songOff) % WHEEL.length]];
+    // de kleur wisselt elke 4 maten (een frase), en loopt zo door alle kleuren: nooit één kleur voor het hele liedje
+    const phraseAt = t => { let lo = 0, hi = an.bars.length - 1; if(hi < 0) return 0; while(lo < hi){ const m = (lo + hi + 1) >> 1; if(an.bars[m].t0 <= t + 0.05) lo = m; else hi = m - 1; } return lo >> 2; };
+    const wheelAt = (t, shift) => FIX[WHEEL[(phraseAt(t) * 3 + songOff + (shift || 0)) % WHEEL.length]];
+    const wheelOf = sec => wheelAt(sec.t0);
     // GEEN GEEL: de strip telt kleuren op, dus groen + rood/oranje werd geel. Daarom geen geel/amber meer, en accenten
     // krijgen dezelfde kleur als de achtergrond van dat stuk (dan wordt het gewoon feller, niet een andere kleur).
     // weinig blauw: cyaan alleen nog voor dromerige stukken, de rest groen en oranje
@@ -4637,9 +4640,9 @@ button:focus-visible,
     const DRUM_SOFT = {};
     const accentColOf = sec => wheelOf(sec);   // zelfde kleur als de achtergrond
     const drumColOf = sec => accentColOf(sec);
-    const musicColours = (sec, drift) => {
+    const musicColours = (sec, drift, t) => {
       if(o.fixed !== false){
-        const A = wheelOf(sec), B = A;
+        const A = wheelAt(t === undefined ? sec.t0 : t), B = A;
         return [A, darken(A, 0.45), B, darken(B, 0.45)];
       }
       const fam = VIBE_HUES[sec.vibe] || VIBE_HUES.groovy, cid = sec.cid || 0;
@@ -4649,8 +4652,8 @@ button:focus-visible,
       const fix = x => noBlue(noRed(x, null));
       return [hsvHex(fix(hh), sat, 1), hsvHex(fix(hh + 32), sat, 1), hsvHex(fix(hh - 38), sat, 1), hsvHex(fix(hh + 160), sat * 0.95, 1)];
     };
-    const coloursFor = (sec, e, drift) => {
-      if(byMusic) return musicColours(sec, drift || 0);
+    const coloursFor = (sec, e, drift, t) => {
+      if(byMusic) return musicColours(sec, drift || 0, t);
       if(byForce) return [heatColor(HEAT, e), heatColor(HEAT, e - 0.14), heatColor(HEAT, e - 0.28), heatColor(HEAT, Math.max(0, e - 0.5))];
       const hi = sec.hi === undefined ? 0.5 : sec.hi;
       let tw = clamp01(0.1 + 0.45 * e + 0.35 * sec.bass - 0.2 * hi);
@@ -4779,7 +4782,7 @@ button:focus-visible,
         // kleur van dit stuk: volgt de kracht per maat (en warmt op tijdens een build-up)
         // muziek: de tint schuift vloeiend per frase (sinusvormig, dus nooit willekeurig), en warmt op tijdens een opbouw
         const smooth = byMusic ? (vibe === 'spanning' ? 40 * q : 14 * Math.sin(p * 0.9 + cid * 1.7)) : 0;
-        let C = byMusic ? coloursFor(sec, lvl, smooth) : (byForce ? coloursFor(sec, vibe === 'spanning' ? 0.3 + 0.65 * q : forceOf(sec, lvl)) : Cs.slice());
+        let C = byMusic ? coloursFor(sec, lvl, smooth, pt0) : (byForce ? coloursFor(sec, vibe === 'spanning' ? 0.3 + 0.65 * q : forceOf(sec, lvl)) : Cs.slice());
         if(!byMusic && (!byForce || SENS === 2)){       // tinten schuiven een beetje per frase
           const drift = vibe === 'spanning' ? 0 : (((p * 29 + cid * 41) % 50) - 25) * (byForce ? 0.5 : 1);
           if(drift) C = C.map(c => hueShift(c, drift));
@@ -4880,7 +4883,7 @@ button:focus-visible,
           const c = heatColor(HEAT, f);
           return an.hiB && an.hiB[i] > 0.75 ? lighten(c, 0.15) : c;
         }
-        if(byMusic) return accentColOf(sec);           // fills, crashes en effecten: vaste kleur, rood is alleen voor de stuiterende kick
+        if(byMusic) return wheelAt(beats[i]);          // fills, crashes en effecten: kleur van die frase
         const ext = [Cs[1], Cs[3], Cs[2], hueShift(Cs[1], 30), hueShift(Cs[3], -30)];
         const c = ext[(i + (alt ? 1 : 0)) % ext.length];
         return an.hiB && an.hiB[i] > 0.75 ? lighten(c, 0.15) : c;
@@ -4997,18 +5000,18 @@ button:focus-visible,
         if(kk > KTHR && !(sec.type === 'calm' && kk < 0.5)){
           // DOEM: een harde kick = de HELE strip flitst fel op (bijna wit, met een tint van dit stuk) en dooft snel uit
           if(drumPart && kk > [0.85, 0.8, 0.72][SENS] && (dn || kk > 0.92)){   // alleen de echt harde klappen
-            const fc = mixHex(accentColOf(sec), '#FFFFFF', 0.6);   // DOEM = superfel over de hele strip (bijna wit, met een tintje)
+            const fc = mixHex(wheelAt(ts), '#FFFFFF', 0.6);   // DOEM = superfel over de hele strip (bijna wit, met een tintje)
             add(80 + 15 * kk, 'led-hits', ts, next * 0.7, {pattern:'solid', stops: S1(fc), bright: 100, fadeIn: 0.005, fadeOut: next * 0.65});
             lastHit = beats[i]; n++; return;
           }
           const so = phraseNo * 5 + cid * 3 + secOff;
           const style = dn ? pool[so % pool.length] : pool[(so + 2 + phraseNo % 4) % pool.length];
           const bright = Math.round(Math.min(100, (drumPart ? 55 : 35) + 40 * kk + (sec.type === 'drop' && dn ? 8 : 0)));
-          styledHit(style, 60 + 25 * kk + (dn ? 5 : 0), ts, next * 0.92, dn ? DC : accentColOf(sec), bright, n++);
+          styledHit(style, 60 + 25 * kk + (dn ? 5 : 0), ts, next * 0.92, wheelAt(ts), bright, n++);
           lastHit = beats[i];
         }else if(SENS >= 1 && sn > KTHR + 0.15 && !dn){   // snare: korte klap aan de randen, zelfde vaste kleur
           const d = next * 0.5;
-          snareHit(50 + 20 * sn, ts, d * 1.4, accentColOf(sec), Math.round((drumPart ? 55 : 40) + 35 * sn));   // twee lichtjes lopen van de randen naar binnen
+          snareHit(50 + 20 * sn, ts, d * 1.4, wheelAt(ts), Math.round((drumPart ? 55 : 40) + 35 * sn));   // twee lichtjes lopen van de randen naar binnen
           lastHit = beats[i];
         }
       };
@@ -5105,7 +5108,7 @@ button:focus-visible,
         merged.forEach(m => {
           const lv = m.lvlSum / m.n, pt = m.pSum / m.n;
           const pos = 0.22 + 0.56 * pt, w = 0.04 + 0.07 * lv;                // hogere noot = verder naar rechts, luider = breder
-          const vc = FIX[WHEEL[(Math.max(0, an.sections.indexOf(sec)) * 3 + (sec.cid || 0) + songOff + 4) % WHEEL.length]];
+          const vc = wheelAt(m.a, 4);
           const col = byMusic ? mixHex(darken(vc, 0.25), mixHex(vc, '#FFFFFF', 0.3), pt)   // zang = een andere kleur dan de achtergrond, hoge noten lichter
                               : mixHex(leadCol, Cs[1], 0.35 * (1 - pt));
           const dur = m.z - m.a;
