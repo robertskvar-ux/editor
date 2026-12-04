@@ -4628,7 +4628,7 @@ button:focus-visible,
     // GEEN GEEL: de strip telt kleuren op, dus groen + rood/oranje werd geel. Daarom geen geel/amber meer, en accenten
     // krijgen dezelfde kleur als de achtergrond van dat stuk (dan wordt het gewoon feller, niet een andere kleur).
     // weinig blauw: cyaan alleen nog voor dromerige stukken, de rest groen en oranje
-    const BG_PAIRS = {dromerig: [['groen','groen'], ['cyaan','cyaan']], pulserend: [['groen','groen'], ['oranje','oranje']], groovy: [['groen','groen'], ['oranje','oranje']],
+    const BG_PAIRS = {dromerig: [['groen','groen']], pulserend: [['groen','groen'], ['oranje','oranje']], groovy: [['groen','groen'], ['oranje','oranje']],
                       glinsterend: [['groen','groen']], spanning: [['oranje','oranje']], euforisch: [['oranje','oranje'], ['groen','groen']], stuwend: [['oranje','oranje'], ['groen','groen']]};
     const DRUM_SOFT = {};
     const accentColOf = sec => { const pairs = BG_PAIRS[sec.vibe] || BG_PAIRS.groovy; return FIX[pairs[(sec.cid || 0) % pairs.length][0]]; };   // zelfde kleur als de achtergrond
