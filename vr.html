@@ -25,6 +25,7 @@
   #room{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
   #room button{border:2px solid var(--line);background:var(--panel);color:var(--text);border-radius:12px;padding:12px 14px;font-size:17px;cursor:pointer}
   #room button.sel{border-color:var(--amber)}
+  .hb{border:0;border-radius:10px;background:var(--panel);color:var(--text);font-size:24px;width:52px;height:46px;cursor:pointer}
   canvas{display:block}
 </style>
 <script type="importmap">
@@ -35,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie 2026-12-05 · v52</div>
+  <div class="ver">versie 2026-12-05 · v53</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -54,6 +55,7 @@
       <button data-r="L">Twee muren (L)</button>
       <button data-r="custom">Zelf aangeduid</button>
     </div>
+    <div style="margin-top:10px">Hoe hoog hangt hij? <button id="hDown" class="hb">−</button> <b id="hVal"></b> <button id="hUp" class="hb">+</button></div>
     <button class="big go" id="goAR">👁 Bekijk in je echte kamer</button>
     <button class="big alt" id="goVR">🌌 Bekijk in een donkere kamer</button>
   </div>
@@ -371,6 +373,8 @@ function sendBack(msg){ if(conn && conn.open && show){ msg.showId = show.cart.id
 function drawRoomBtns(){ document.querySelectorAll('#room button').forEach(b => b.classList.toggle('sel', b.dataset.r === room.route)); }
 document.querySelectorAll('#room button').forEach(b => b.onclick = () => { room.route = b.dataset.r; store('room2', room); drawRoomBtns(); buildStrip(); });
 drawRoomBtns();
+function showH(){ $('hVal').textContent = room.h.toFixed(2) + ' m'; }
+$('hUp').onclick = () => { nudgeHeight(0.05); showH(); }; $('hDown').onclick = () => { nudgeHeight(-0.05); showH(); }; setTimeout(showH);
 
 /* ---------- muziek ---------- */
 let playing = false, t0 = 0, pauseT = 0, sources = [];
@@ -473,7 +477,8 @@ function drawPanel(){
   COLORS.forEach((c, i) => { const x = 30 + i * 120; g.fillStyle = c; g.beginPath(); g.roundRect(x, 262, 106, 96, 22); g.fill();
     if(c === selColor){ g.lineWidth = 10; g.strokeStyle = '#fff'; g.stroke(); } buttons.push({x, y: 262, w: 106, h: 96, act: 'col:' + c}); });
   FX.forEach(([id, l], i) => btn(30 + i * 180, 378, 168, 96, l, 'fx:' + id, selFx === id));
-  btn(30, 494, 230, 100, '↶ Terug', 'undo'); btn(276, 494, 230, 100, placing ? '✓ Klaar' : '📍 Strip', 'place', placing); btn(522, 494, 216, 100, '⤢ Kamer', 'room');
+  btn(30, 494, 230, 100, '↶ Terug', 'undo'); btn(276, 494, 230, 100, placing ? '✕ Stop' : '📍 Strip', 'place', placing);
+  btn(522, 494, 100, 100, '▲', 'up'); btn(638, 494, 100, 100, '▼', 'down');
   if(performance.now() < hudUntil){ g.fillStyle = 'rgba(255,178,62,.95)'; g.beginPath(); g.roundRect(30, 600, 708, 34, 12); g.fill(); g.fillStyle = '#111'; g.font = '24px system-ui'; g.fillText(hudText.slice(0, 52), 42, 625); }
   ptex.needsUpdate = true;
 }
@@ -483,9 +488,10 @@ function panelAct(act){
   else if(act.startsWith('fx:')) selFx = act.slice(3);
   else if(act === 'undo'){ const last = undo.pop(); if(last && show){ const ids = new Set(last.map(c => c.id)); show.cart.cues = show.cart.cues.filter(c => !ids.has(c.id)); sendBack({type: 'remove', ids: [...ids]}); hud('Laatste weggehaald'); } }
   else if(act === 'place'){
-    if(!placing){ placing = true; placePts = []; hud('Wijs met je rechterhand de hoeken van je strip aan (begin → einde)'); }
-    else { placing = false; if(placePts.length >= 2){ room.custom = placePts; room.route = 'custom'; store('room2', room); drawRoomBtns(); buildStrip(); hud('Strip geplaatst ✓'); } }
+    if(!placing){ placing = true; placePts = []; hud('Wijs een hoek van je strip aan en druk'); }
+    else { placing = false; placePts = []; preview.visible = false; hud('Plaatsen gestopt'); }
   }
+  else if(act === 'up') nudgeHeight(0.05); else if(act === 'down') nudgeHeight(-0.05);
   else if(act === 'room'){ const order = ['ceiling', 'wall', 'L', 'custom']; room.route = order[(order.indexOf(room.route) + 1) % order.length]; store('room2', room); drawRoomBtns(); buildStrip(); hud({ceiling: 'Rondom plafond', wall: 'Eén muur', L: 'Twee muren', custom: 'Zelf aangeduid'}[room.route]); }
   drawPanel();
 }
@@ -518,6 +524,51 @@ function touchLight(i){
   const h = halos[i]; if(h) h.scale.set(1.2, 1.2, 1);
 }
 
+/* ---------- STRIP PLAATSEN: 2 keer drukken = rechthoek ----------
+   Je wijst een hoek van je strip aan (aan het plafond), dan de hoek er schuin tegenover. Daaruit volgt een rechthoek
+   die recht staat zoals jij keek bij de eerste hoek. De hoogte pas je aan met de duimstick omhoog/omlaag
+   (of de + en - op het menu) tot de lijn mooi op je echte strip ligt. */
+const preview = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].map(() => new THREE.Vector3())), new THREE.LineBasicMaterial({color: 0xffb23e}));
+preview.visible = false; scene.add(preview);
+const cornerDot = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({color: 0xffb23e})); cornerDot.visible = false; scene.add(cornerDot);
+let placeYaw = 0;
+function aimPoint(){                      // waar je straal het vlak op striphoogte raakt
+  const y = room.h, o = ray.ray.origin, d = ray.ray.direction;
+  if(Math.abs(d.y) < 0.02) return null;
+  const k = (y - o.y) / d.y; if(k <= 0 || k > 15) return null;
+  return o.clone().addScaledVector(d, k);
+}
+function rectCorners(a, c){
+  const ux = new THREE.Vector3(Math.cos(placeYaw), 0, -Math.sin(placeYaw)), uz = new THREE.Vector3(Math.sin(placeYaw), 0, Math.cos(placeYaw));
+  const d = c.clone().sub(a), dx = d.dot(ux), dz = d.dot(uz), y = room.h;
+  const A = a.clone().setY(y), B = A.clone().addScaledVector(ux, dx), C = B.clone().addScaledVector(uz, dz), D = A.clone().addScaledVector(uz, dz);
+  return [A, B, C, D];
+}
+function addCorner(p){
+  if(!placePts.length){
+    const cam = renderer.xr.getCamera(), q = new THREE.Quaternion(); cam.getWorldQuaternion(q);
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); placeYaw = Math.atan2(-f.x, -f.z);
+    placePts = [[p.x, p.y, p.z]]; cornerDot.position.copy(p); cornerDot.visible = true;
+    hud('Nu de hoek er schuin tegenover'); drawPanel(); return;
+  }
+  const A = new THREE.Vector3(...placePts[0]), pts = rectCorners(A, p);
+  room.custom = pts.concat([pts[0]]).map(v => [v.x, v.y, v.z]); room.route = 'custom'; store('room2', room);
+  placing = false; placePts = []; preview.visible = false; cornerDot.visible = false;
+  drawRoomBtns(); buildStrip(); hud('Strip geplaatst ✓ (' + Math.round(perimeter(pts) * 10) / 10 + ' m rondom)'); drawPanel();
+}
+function perimeter(p){ let s = 0; for(let i = 0; i < 4; i++) s += p[i].distanceTo(p[(i + 1) % 4]); return s; }
+function updatePreview(){
+  const R = rightOf() || ctrls[1];
+  if(!placing || !R){ preview.visible = false; cornerDot.visible = cornerDot.visible && placing; return; }
+  aim(R); const p = aimPoint(); if(!p) return;
+  if(!placePts.length){ cornerDot.position.copy(p); cornerDot.visible = true; preview.visible = false; return; }
+  const pts = rectCorners(new THREE.Vector3(...placePts[0]), p);
+  preview.geometry.setFromPoints(pts); preview.visible = true;
+}
+function nudgeHeight(d){ room.h = Math.max(1.5, Math.min(4.5, Math.round((room.h + d) * 100) / 100)); store('room2', room);
+  if(room.route === 'custom' && room.custom && !placing){ room.custom = room.custom.map(p => [p[0], room.h, p[2]]); buildStrip(); }
+  else buildStrip(); hud('Hoogte strip: ' + room.h.toFixed(2) + ' m'); }
+
 /* ---------- handen en controllers ---------- */
 const ray = new THREE.Raycaster(), tmpM = new THREE.Matrix4(), V = new THREE.Vector3();
 const cf = new XRControllerModelFactory(), hf = new XRHandModelFactory();
@@ -541,7 +592,7 @@ function select(c){
   if(c === leftOf() && !c.userData.isHand) return;      // linkerhand draagt het menu
   aim(c);
   const hp = ray.intersectObject(panel)[0]; if(hp){ panelHit(hp.uv); return; }
-  if(placing){ const p = new THREE.Vector3(); (c.userData.isHand ? c.userData.hand.joints['index-finger-tip'] : c).getWorldPosition(p); placePts.push([p.x, p.y, p.z]); hud('Punt ' + placePts.length + ' gezet'); return; }
+  if(placing){ aim(c); const p = aimPoint(); if(p) addCorner(p); return; }
   const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl);
 }
 // makkelijker mikken: het lichtje dat het dichtst bij je straal ligt (binnen 25 cm)
@@ -575,7 +626,8 @@ function inputs(){
       if(b(4) && !was[4]) toggle();
       if(b(5) && !was[5]) panelAct('undo');
       const ax = gp.axes[2] || 0; if(Math.abs(ax) > 0.8 && !was.ax) seek(ax > 0 ? 10 : -10);
-      btnPrev[k] = {4: b(4), 5: b(5), ax: Math.abs(ax) > 0.8};
+      const ay = gp.axes[3] || 0; if(Math.abs(ay) > 0.8 && !was.ay) nudgeHeight(ay < 0 ? 0.05 : -0.05);
+      btnPrev[k] = {4: b(4), 5: b(5), ax: Math.abs(ax) > 0.8, ay: Math.abs(ay) > 0.8};
       if(u.down && !placing && c !== leftOf()){ aim(c); const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl); }
       // richtpunt tonen
       if(c !== leftOf()){ aim(c); const hp = ray.intersectObject(panel)[0]; u.dot.visible = !!hp; if(hp) u.dot.position.copy(hp.point); }
@@ -593,7 +645,7 @@ function inputs(){
       // ver weg wijzen + knijpen = lichtje dat je aanwijst
       const th = u.hand.joints['thumb-tip'];
       if(th){ const q = new THREE.Vector3(); th.getWorldPosition(q); const pinch = q.distanceTo(V) < 0.022;
-        if(pinch && !u.pinch){ if(placing){ placePts.push([V.x, V.y, V.z]); hud('Punt ' + placePts.length + ' gezet'); } else { aim(c); const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl); } }
+        if(pinch && !u.pinch){ if(placing){ aim(c); const p = aimPoint(); if(p) addCorner(p); } else { aim(c); const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl); } }
         u.pinch = pinch; }
     }
   });
@@ -608,7 +660,7 @@ async function startXR(mode){
   renderer.xr.setReferenceSpaceType('local-floor');
   await renderer.xr.setSession(session);
   $('start').classList.add('hidden');
-  hud(room.route === 'custom' ? 'Druk ▶ en raak de lichtjes aan' : 'Tip: tik 📍 Strip om je echte strip aan te wijzen');
+  hud(room.route === 'custom' ? 'Druk ▶ en raak de lichtjes aan' : 'Tik 📍 Strip: wijs 2 hoeken aan (schuin tegenover)');
   session.addEventListener('end', () => { $('start').classList.remove('hidden'); stop(); });
 }
 $('goAR').onclick = () => startXR('immersive-ar');
@@ -629,11 +681,11 @@ renderer.setAnimationLoop(() => {
       washes[i].material.color.setRGB(r * 0.09, g * 0.09, b * 0.09);
     }
   }
-  if(renderer.xr.isPresenting){ placeMenu(); inputs(); }
+  if(renderer.xr.isPresenting){ placeMenu(); inputs(); updatePreview(); }
   if(performance.now() - lastPanel > 200){ lastPanel = performance.now(); drawPanel(); }
   renderer.render(scene, camera);
 });
-window.__rigvr = {play, stop, touchLight, onData, get show(){ return show; }, showTime, connect, setCode: c => { code = c; }};
+window.__rigvr = {THREE, addCorner, get room(){ return room; }, play, stop, touchLight, onData, get show(){ return show; }, showTime, connect, setCode: c => { code = c; }};
 </script>
 </body>
 </html>
