@@ -36,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie 2026-12-05 · v55</div>
+  <div class="ver">versie 2026-12-05 · v56</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -381,7 +381,7 @@ let playing = false, t0 = 0, pauseT = 0, sources = [];
 const showEnd = () => { let e = 0; (show ? show.cart.cues : []).forEach(c => { if(c.lane === 'song') e = Math.max(e, c.start + c.dur); }); return e || 1; };
 const showTime = () => playing ? audioCtx.currentTime - t0 : pauseT;
 function play(from){
-  if(!show) return; stop(); audioCtx.resume();
+  if(!show) return; stop(); unlockAudio();
   const now = audioCtx.currentTime + 0.05; t0 = now - from;
   songCues.forEach(sc => { const end = sc.start + sc.dur; if(end <= from) return;
     const src = audioCtx.createBufferSource(); src.buffer = buffers[sc.songId]; src.connect(audioCtx.destination);
@@ -485,7 +485,7 @@ function drawPanel(){
   });
   FX.forEach(([id, l], i) => btn(30 + i * 180, 378, 168, 96, l, 'fx:' + id, selFx === id));
   btn(30, 494, 150, 100, '↶', 'undo'); btn(192, 494, 172, 100, placing ? '✕ Stop' : '📍 Strip', 'place', placing);
-  btn(376, 494, 84, 100, '▲', 'up'); btn(470, 494, 84, 100, '▼', 'down'); btn(564, 494, 84, 100, '⟲', 'rotl'); btn(656, 494, 82, 100, '⟳', 'rotr');
+  btn(376, 494, 84, 100, '▲', 'up'); btn(470, 494, 84, 100, '▼', 'down'); btn(564, 494, 174, 100, '🪄 Auto', 'auto', false, '#3a2a6a');
   if(performance.now() < hudUntil){ g.fillStyle = 'rgba(255,178,62,.95)'; g.beginPath(); g.roundRect(30, 600, 708, 34, 12); g.fill(); g.fillStyle = '#111'; g.font = '24px system-ui'; g.fillText(hudText.slice(0, 52), 42, 625); }
   ptex.needsUpdate = true;
 }
@@ -503,7 +503,7 @@ function panelAct(act){
     if(!placing){ placing = true; placePts = []; hud('Wijs een hoek van je strip aan en druk'); }
     else { placing = false; placePts = []; preview.visible = false; hud('Plaatsen gestopt'); }
   }
-  else if(act === 'rotl') rotateStrip(5); else if(act === 'rotr') rotateStrip(-5);
+  else if(act === 'auto'){ autoWanted = true; autoStart = performance.now(); hud('Je kamer opzoeken…'); }
   else if(act === 'up') nudgeHeight(0.05); else if(act === 'down') nudgeHeight(-0.05);
   else if(act === 'room'){ const order = ['ceiling', 'wall', 'L', 'custom']; room.route = order[(order.indexOf(room.route) + 1) % order.length]; store('room2', room); drawRoomBtns(); buildStrip(); hud({ceiling: 'Rondom plafond', wall: 'Eén muur', L: 'Twee muren', custom: 'Zelf aangeduid'}[room.route]); }
   drawPanel();
@@ -585,9 +585,9 @@ function updatePreview(){
   preview.geometry.setFromPoints(pts); preview.visible = true;
 }
 // DRAAIEN: de strip (of de rechthoek die je aan het plaatsen bent) draait rond zijn midden, 5 graden per keer
-function rotateStrip(deg){
+function rotateStrip(deg, quiet){
   const a = deg * Math.PI / 180;
-  if(placing){ placeYaw += a; hud('Gedraaid ' + (deg > 0 ? '⟲' : '⟳')); return; }
+  if(placing){ placeYaw += a; return; }
   if(!(room.route === 'custom' && room.custom && room.custom.length >= 2)){
     room.custom = stripPath().map(v => [v.x, v.y, v.z]); room.route = 'custom'; drawRoomBtns();
   }
@@ -595,11 +595,51 @@ function rotateStrip(deg){
   const cx = uniq.reduce((s, p) => s + p[0], 0) / uniq.length, cz = uniq.reduce((s, p) => s + p[2], 0) / uniq.length;
   const cs = Math.cos(a), sn = Math.sin(a);
   room.custom = pts.map(p => { const x = p[0] - cx, z = p[2] - cz; return [cx + x * cs + z * sn, p[1], cz - x * sn + z * cs]; });
-  store('room2', room); buildStrip(); hud('Gedraaid ' + (deg > 0 ? '⟲' : '⟳') + ' 5°');
+  store('room2', room); buildStrip(); if(!quiet) hud('Gedraaid');
 }
 function nudgeHeight(d){ room.h = Math.max(1.5, Math.min(4.5, Math.round((room.h + d) * 100) / 100)); store('room2', room);
   if(room.route === 'custom' && room.custom && !placing){ room.custom = room.custom.map(p => [p[0], room.h, p[2]]); buildStrip(); }
   else buildStrip(); hud('Hoogte strip: ' + room.h.toFixed(2) + ' m'); }
+
+/* ---------- AUTOMATISCH: de Quest 3 kent je kamer (ruimte-instelling). We lezen het plafond en de muren uit
+   en leggen de strip vanzelf rondom tegen het plafond, recht langs je muren. ---------- */
+let autoWanted = false, autoTried = false;
+function autoFit(frame){
+  const planes = frame.detectedPlanes, ref = renderer.xr.getReferenceSpace();
+  if(!planes || !ref){ return 'geen'; }
+  if(!planes.size) return 'leeg';
+  let ceil = null, ceilY = -1, yaws = [];
+  const M = new THREE.Matrix4();
+  planes.forEach(pl => {
+    const pose = frame.getPose(pl.planeSpace, ref); if(!pose) return;
+    M.fromArray(pose.transform.matrix);
+    const n = new THREE.Vector3(0, 1, 0).transformDirection(M), pos = new THREE.Vector3().setFromMatrixPosition(M);
+    if(pl.orientation === 'vertical' || Math.abs(n.y) < 0.3){ yaws.push(Math.atan2(n.x, n.z)); }
+    else if((pl.semanticLabel === 'ceiling') || (n.y < -0.5 && pos.y > ceilY)){ if(pl.semanticLabel === 'ceiling' || !ceil || pos.y > ceilY){ ceil = {pl, M: M.clone()}; ceilY = pos.y; } }
+  });
+  // hoofdrichting van de muren (modulo 90 graden)
+  let yaw = 0;
+  if(yaws.length){ let sx = 0, sy = 0; yaws.forEach(a => { sx += Math.cos(4 * a); sy += Math.sin(4 * a); }); yaw = Math.atan2(sy, sx) / 4; }
+  if(!ceil) return 'geenplafond';
+  const pts = ceil.pl.polygon.map(p => new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(ceil.M));
+  const ux = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), uz = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  pts.forEach(p => { const a = p.dot(ux), b = p.dot(uz); x0 = Math.min(x0, a); x1 = Math.max(x1, a); z0 = Math.min(z0, b); z1 = Math.max(z1, b); });
+  const m = 0.04, y = ceilY - 0.04;
+  const P = (a, b) => ux.clone().multiplyScalar(a).add(uz.clone().multiplyScalar(b)).setY(y);
+  const rect = [P(x0 + m, z0 + m), P(x1 - m, z0 + m), P(x1 - m, z1 - m), P(x0 + m, z1 - m)];
+  room.h = Math.round(y * 100) / 100; room.custom = rect.concat([rect[0]]).map(v => [v.x, v.y, v.z]); room.route = 'custom'; store('room2', room);
+  drawRoomBtns(); buildStrip();
+  return 'ok:' + (x1 - x0).toFixed(1) + ' x ' + (z1 - z0).toFixed(1);
+}
+function tryAuto(frame){
+  if(!autoWanted || !frame) return;
+  const r = autoFit(frame);
+  if(r.startsWith('ok')){ autoWanted = false; hud('✓ Strip automatisch geplaatst (' + r.slice(3) + ' m). Draai/verschuif met de duimstick.'); }
+  else if(performance.now() - autoStart > 4000){ autoWanted = false;
+    hud(r === 'geen' ? 'Je Quest deelt de kamer niet: kies 🌌 of 📍' : 'Geen kamerscan: doe "Ruimte instellen" op je Quest of tik 📍'); }
+}
+let autoStart = 0;
 
 /* ---------- handen en controllers ---------- */
 const ray = new THREE.Raycaster(), tmpM = new THREE.Matrix4(), V = new THREE.Vector3();
@@ -611,7 +651,7 @@ const ctrls = [0, 1].map(i => {
   const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008), new THREE.MeshBasicMaterial({color: 0xffffff})); dot.visible = false; scene.add(dot);
   c.userData = {line, dot, handed: null};
   c.addEventListener('connected', e => { c.userData.handed = e.data.handedness; c.userData.gamepad = e.data.gamepad; c.userData.isHand = !!e.data.hand; });
-  c.addEventListener('selectstart', () => { c.userData.down = true; select(c); });
+  c.addEventListener('selectstart', () => { unlockAudio(); c.userData.down = true; select(c); });
   c.addEventListener('selectend', () => { c.userData.down = false; });
   scene.add(c);
   const grip = renderer.xr.getControllerGrip(i); grip.add(cf.createControllerModel(grip)); scene.add(grip); c.userData.grip = grip;
@@ -649,7 +689,7 @@ function placeMenu(){
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cq); dir.y = 0; dir.normalize();
   panel.position.copy(cp).addScaledVector(dir, 0.45); panel.position.y = cp.y - 0.25; panel.lookAt(cp); panel.visible = true;
 }
-let pokeCool = 0, btnPrev = {};
+let pokeCool = 0, btnPrev = {}, rotAcc = 0, rotLast = 0;
 function inputs(){
   ctrls.forEach((c, k) => {
     const u = c.userData;
@@ -660,9 +700,10 @@ function inputs(){
       const b = i => gp.buttons[i] && gp.buttons[i].pressed, was = btnPrev[k] || {};
       if(b(4) && !was[4]) toggle();
       if(b(5) && !was[5]) panelAct('undo');
-      const ax = gp.axes[2] || 0;
-      if(Math.abs(ax) > 0.8 && !was.ax){ if(c === leftOf()) rotateStrip(ax > 0 ? -5 : 5); else seek(ax > 0 ? 10 : -10); }
-      const ay = gp.axes[3] || 0; if(Math.abs(ay) > 0.8 && !was.ay) nudgeHeight(ay < 0 ? 0.05 : -0.05);
+      // duimstick (links of rechts): opzij = strip draaien (vloeiend), omhoog/omlaag = hoogte
+      const ax = gp.axes[2] || 0, ay = gp.axes[3] || 0;
+      if(Math.abs(ax) > 0.25){ rotAcc += -ax * 1.2; if(performance.now() - rotLast > 90){ rotLast = performance.now(); rotateStrip(rotAcc, true); rotAcc = 0; } }
+      if(Math.abs(ay) > 0.8 && !was.ay) nudgeHeight(ay < 0 ? 0.05 : -0.05);
       btnPrev[k] = {4: b(4), 5: b(5), ax: Math.abs(ax) > 0.8, ay: Math.abs(ay) > 0.8};
       if(u.down && !placing){ aim(c); const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl, u.handed); }
       // richtpunt tonen
@@ -697,11 +738,13 @@ async function startXR(mode){
   if(!navigator.xr || !(await navigator.xr.isSessionSupported(mode).catch(() => false))){ setMsg(mode === 'immersive-ar' ? 'Dit werkt alleen op de Quest. Probeer de donkere kamer.' : 'VR werkt hier niet: open deze pagina in de browser van je Quest.'); return; }
   arMode = mode === 'immersive-ar';
   if(arMode){ if(darkRoom){ scene.remove(darkRoom); darkRoom = null; } } else buildDarkRoom();
-  const session = await navigator.xr.requestSession(mode, {optionalFeatures: ['local-floor', 'hand-tracking']});
+  const session = await navigator.xr.requestSession(mode, {optionalFeatures: ['local-floor', 'hand-tracking', 'plane-detection']});
   renderer.xr.setReferenceSpaceType('local-floor');
   await renderer.xr.setSession(session);
   $('start').classList.add('hidden');
-  hud(room.route === 'custom' ? 'Druk ▶ om te luisteren en raak de lichtjes aan' : 'Tik 📍 Strip: wijs 2 hoeken aan (schuin tegenover)');
+  if(room.route !== 'custom'){ autoWanted = true; autoStart = performance.now(); }
+  // meteen muziek: de show begint te spelen zodra je in VR bent
+  setTimeout(() => { unlockAudio(); if(!playing) play(pauseT || 0); hud('▶ Speelt. Raak de lichtjes aan!'); drawPanel(); }, 700);
   session.addEventListener('end', () => { $('start').classList.remove('hidden'); stop(); });
 }
 $('goAR').onclick = () => startXR('immersive-ar');
@@ -710,7 +753,8 @@ $('goVR').onclick = () => startXR('immersive-vr');
 /* ---------- elke frame ---------- */
 let lastPanel = 0;
 const black = new THREE.Color(0, 0, 0);
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop((time, frame) => {
+  tryAuto(frame);
   const t = showTime();
   if(show){
     const act = show.cart.cues.filter(c => (c.lane || '').startsWith('led') && t >= c.start && t < c.start + c.dur);
