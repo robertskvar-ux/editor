@@ -5,74 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RIG VR</title>
 <style>
-  :root{--bg:#0b0d12;--panel:#151922;--line:#2a3140;--text:#e9edf5;--dim:#8a93a6;--amber:#ffb23e;}
+  :root{--bg:#07080c;--panel:#141822;--line:#2a3140;--text:#eef1f7;--dim:#8a93a6;--amber:#ffb23e;}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
-  #ui{position:fixed;left:0;top:0;bottom:0;width:380px;max-width:100%;overflow:auto;background:rgba(15,18,25,.96);border-right:1px solid var(--line);padding:18px;z-index:2;}
-  h1{margin:0 0 2px;font-size:22px} .ver{font:11px monospace;color:var(--dim);margin-bottom:14px}
-  h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:18px 0 8px}
-  label{display:block;font-size:13px;color:var(--dim);margin:8px 0 4px}
-  input[type=number],select{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px;font-size:15px}
-  .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-  button,.btn{display:block;width:100%;margin:8px 0;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:13px;font-size:15px;cursor:pointer;text-align:center}
-  button.primary{background:var(--amber);color:#111;border-color:var(--amber);font-weight:700}
-  button:disabled{opacity:.4;cursor:not-allowed}
-  .info{font-size:13px;color:var(--dim);background:var(--panel);border-radius:8px;padding:10px;margin:8px 0}
-  #status{font-size:13px;color:var(--amber);min-height:1.4em}
+  body{margin:0;background:var(--bg);color:var(--text);font:18px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  #start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:radial-gradient(circle at 50% 30%,#1b1430,#07080c 70%);}
+  .card{width:min(560px,94vw);text-align:center;padding:20px}
+  h1{font-size:40px;margin:0} .ver{font:12px monospace;color:var(--dim);margin:4px 0 22px}
+  .code{display:flex;gap:12px;justify-content:center;margin:14px 0}
+  .code div{width:72px;height:88px;border-radius:14px;background:var(--panel);border:2px solid var(--line);font:700 52px monospace;display:grid;place-items:center}
+  .code div.f{border-color:var(--amber)}
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px;margin:0 auto}
+  .pad button,.big{border:0;border-radius:16px;background:var(--panel);color:var(--text);font:600 30px system-ui;padding:18px 0;cursor:pointer}
+  .pad button:active{background:#2a3140}
+  .big{display:block;width:100%;margin:12px 0;font-size:24px;padding:22px}
+  .big.go{background:linear-gradient(90deg,#7b4dff,#2fa8ff);color:#fff}
+  .big.alt{background:var(--panel)}
+  .msg{color:var(--dim);min-height:1.5em;margin-top:10px}
+  .hidden{display:none!important}
+  #room{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+  #room button{border:2px solid var(--line);background:var(--panel);color:var(--text);border-radius:12px;padding:12px 14px;font-size:17px;cursor:pointer}
+  #room button.sel{border-color:var(--amber)}
   canvas{display:block}
-  #hide{position:fixed;left:390px;top:10px;z-index:3;width:auto;padding:8px 12px}
-  @media(max-width:700px){#hide{left:auto;right:10px}}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
-<div id="ui">
+<div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie 2026-12-05 · v51</div>
-  <div id="status">Kies eerst een show.</div>
+  <div class="ver">versie 2026-12-05 · v52</div>
 
-  <h2>1 · Show</h2>
-  <label class="btn" for="file">📂 .rigvr-bestand openen</label>
-  <input type="file" id="file" accept=".rigvr,application/json" style="display:none">
-  <div class="info" id="showInfo">Maak het bestand in de editor met <b>🥽 Naar VR (bestand)</b>.</div>
-
-  <h2>2 · Je kamer</h2>
-  <div class="row">
-    <div><label>Breed (m)</label><input type="number" id="rw" step="0.1" min="1" max="15"></div>
-    <div><label>Diep (m)</label><input type="number" id="rd" step="0.1" min="1" max="15"></div>
-    <div><label>Hoog (m)</label><input type="number" id="rh" step="0.1" min="1.8" max="5"></div>
+  <div id="step1">
+    <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
+    <div class="code" id="codeBox"><div></div><div></div><div></div><div></div></div>
+    <div class="pad" id="pad"></div>
+    <div class="msg" id="msg1"></div>
   </div>
-  <label>Waar hangt de ledstrip?</label>
-  <select id="route">
-    <option value="ceiling">Rondom tegen het plafond</option>
-    <option value="mid">Rondom op ooghoogte</option>
-    <option value="floor">Rondom tegen de vloer</option>
-    <option value="wall">Langs één muur (heen en terug)</option>
-    <option value="L">Langs twee muren (L-vorm)</option>
-    <option value="custom">Zelf aangeduid in VR/AR</option>
-  </select>
-  <div class="info">Met <b>AR</b> zie je je echte kamer (passthrough van de Quest 3). Kies daar in het menu <b>Strip plaatsen</b> en wijs met de controller de hoeken van je echte strip aan.</div>
 
-  <h2>3 · Starten</h2>
-  <button class="primary" id="goAR" disabled>👁 Start in je echte kamer (AR)</button>
-  <button id="goVR" disabled>🥽 Start in de namaakkamer (VR)</button>
-  <button id="play2d" disabled>▶ Afspelen op dit scherm</button>
-
-  <h2>4 · Bewaren</h2>
-  <button id="save" disabled>💾 Bewaar (.rigvr downloaden)</button>
-  <div class="info">Neem het bestand mee naar je laptop (bv. via Google Drive of een USB-kabel) en open het in de editor met <b>⬆ VR-bestand openen</b>. Daar exporteer je het naar de SD-kaart zoals altijd.</div>
-
-  <h2>In VR</h2>
-  <div class="info">
-    <b>Menu:</b> zweeft voor je; druk erop met je vinger of richt de controller en druk de trekker.<br>
-    <b>Lichten aanraken:</b> raak een lichtje aan met je vinger (of richt + trekker). Tijdens het afspelen wordt dat effect op dat moment in de show gezet. Blijf drukken om te "schilderen".<br>
-    <b>Kies</b> in het menu de kleur en het effect (flits, veeg, vonken, golf, komeet).<br>
-    <b>Ongedaan maken</b> haalt je laatste aanraking weg.
+  <div id="step2" class="hidden">
+    <div id="showName" style="font-size:24px;font-weight:700"></div>
+    <div class="msg" id="msg2"></div>
+    <div style="margin-top:14px">Waar hangt je strip?</div>
+    <div id="room">
+      <button data-r="ceiling">Rondom aan het plafond</button>
+      <button data-r="wall">Langs één muur</button>
+      <button data-r="L">Twee muren (L)</button>
+      <button data-r="custom">Zelf aangeduid</button>
+    </div>
+    <button class="big go" id="goAR">👁 Bekijk in je echte kamer</button>
+    <button class="big alt" id="goVR">🌌 Bekijk in een donkere kamer</button>
   </div>
-</div>
-<button id="hide">☰ Menu</button>
+</div></div>
 
 <script>
   const LED_ANIMATED = {paint:true, solid:false, gradient:false, scroll:true, rainbow:true, wave:true, chase:true, pulse:true, strobe:true, sparkle:true};
@@ -328,317 +313,327 @@
 </script>
 <script type="module">
 import * as THREE from 'three';
-import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const $ = id => document.getElementById(id);
-const status = t => { $('status').textContent = t; };
-const N = 50;                               // 10 m strip = 50 lichtjes van 20 cm
+const N = 50;
 const store = (k, v) => { try{ localStorage.setItem('rigvr-' + k, JSON.stringify(v)); }catch(e){} };
 const load = (k, d) => { try{ const v = localStorage.getItem('rigvr-' + k); return v ? JSON.parse(v) : d; }catch(e){ return d; } };
+let room = load('room2', {route: 'ceiling', custom: null, w: 3.5, d: 4, h: 2.5});
 
-let room = load('room', {w: 3.5, d: 4, h: 2.5, route: 'ceiling', custom: null});
-$('rw').value = room.w; $('rd').value = room.d; $('rh').value = room.h; $('route').value = room.route;
-['rw', 'rd', 'rh', 'route'].forEach(id => $(id).addEventListener('change', () => {
-  room.w = +$('rw').value || 3.5; room.d = +$('rd').value || 4; room.h = +$('rh').value || 2.5; room.route = $('route').value;
-  store('room', room); buildRoom();
-}));
-$('hide').onclick = () => { $('ui').style.display = $('ui').style.display === 'none' ? '' : 'none'; };
+/* ---------- stap 1: code intikken ---------- */
+let code = '';
+const pad = $('pad');
+['1','2','3','4','5','6','7','8','9','⌫','0','✓'].forEach(k => { const b = document.createElement('button'); b.textContent = k; b.onclick = () => key(k); pad.appendChild(b); });
+function drawCode(){ [...$('codeBox').children].forEach((d, i) => { d.textContent = code[i] || ''; d.classList.toggle('f', i === code.length); }); }
+function key(k){ if(k === '⌫') code = code.slice(0, -1); else if(k === '✓'){ if(code.length === 4) connect(); } else if(code.length < 4){ code += k; if(code.length === 4) connect(); } drawCode(); }
+drawCode();
+const lastCode = load('code', ''); if(lastCode){ $('msg1').innerHTML = 'Vorige code: <b>' + lastCode + '</b> (tik hem opnieuw als hij nog klopt)'; }
 
-/* ---------- show + muziek ---------- */
-let show = null, audioCtx = null, buffers = {}, songCues = [];
-const bytesOf = b64 => { const s = atob(b64), u = new Uint8Array(s.length); for(let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
-const b64of = buf => { const u = new Uint8Array(buf); let s = ''; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-$('file').addEventListener('change', async e => {
-  const f = e.target.files[0]; if(!f) return;
-  status('Show laden…');
-  try{
-    const d = JSON.parse(await f.text());
-    if(d.format !== 'rigvr') throw new Error('Dit is geen .rigvr-bestand');
-    show = d; window.currentCartridge = d.cart;
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    buffers = {};
-    for(const [id, a] of Object.entries(d.audio || {})) buffers[id] = await audioCtx.decodeAudioData(bytesOf(a.b64).buffer);
-    songCues = (d.cart.cues || []).filter(c => c.lane === 'song' && buffers[c.songId]);
-    const leds = (d.cart.cues || []).filter(c => (c.lane || '').startsWith('led')).length;
-    $('showInfo').innerHTML = '<b>' + (d.cart.title || 'Show') + '</b> — ' + (d.cart.artist || '') + '<br>' + songCues.length + ' liedje(s), ' + leds + ' lichtblokken';
-    ['goAR', 'goVR', 'play2d', 'save'].forEach(id => $(id).disabled = false);
-    status('Klaar. Zet je Quest op en kies Start.');
-  }catch(err){ console.error(err); status('Fout: ' + err.message); }
-});
-function showEnd(){ let e = 0; (show ? show.cart.cues : []).forEach(c => { e = Math.max(e, c.start + c.dur); }); return e; }
-
-// afspelen: de tijd van de show = audioCtx-tijd sinds de start
-let playing = false, t0 = 0, pauseT = 0, sources = [];
-function showTime(){ return playing ? audioCtx.currentTime - t0 : pauseT; }
-function play(from){
-  if(!show) return;
-  stop(true);
-  audioCtx.resume();
-  const now = audioCtx.currentTime + 0.05;
-  t0 = now - from;
-  songCues.forEach(sc => {
-    const end = sc.start + sc.dur; if(end <= from) return;
-    const src = audioCtx.createBufferSource(); src.buffer = buffers[sc.songId];
-    const g = audioCtx.createGain(); g.gain.value = sc.volume !== undefined ? sc.volume / 100 : 1;
-    src.connect(g).connect(audioCtx.destination);
-    const startAt = Math.max(now, t0 + sc.start), off = (sc.trimOffset || 0) + Math.max(0, from - sc.start);
-    src.start(startAt, off, end - Math.max(from, sc.start));
-    sources.push(src);
+/* ---------- verbinding ---------- */
+let peer = null, conn = null, show = null, audioCtx = null, buffers = {}, songCues = [];
+function connect(){
+  $('msg1').textContent = 'Verbinden met je laptop…';
+  if(peer) peer.destroy();
+  peer = new Peer(undefined, window.RIG_PEER_CFG || {});
+  peer.on('open', () => {
+    conn = peer.connect('rigvr-' + code, {reliable: true, serialization: 'binary'});
+    conn.on('open', () => { store('code', code); $('msg1').textContent = 'Verbonden! De show komt eraan…'; conn.send({type: 'hello'}); });
+    conn.on('data', onData);
+    conn.on('close', () => setMsg('Verbinding met de laptop is weg. Je kunt verder kijken; wijzigingen gaan pas terug als je opnieuw verbindt.'));
+    setTimeout(() => { if(!conn.open) $('msg1').textContent = 'Geen laptop gevonden met code ' + code + '. Klopt de code, en zitten ze op hetzelfde wifi?'; }, 9000);
   });
+  peer.on('error', e => { $('msg1').textContent = 'Probleem: ' + (e.type === 'peer-unavailable' ? 'die code bestaat niet (meer). Maak op je laptop een nieuwe.' : e.type); });
+}
+function setMsg(t){ $('msg2').textContent = t; hud(t); }
+async function onData(d){
+  if(!d || !d.type) return;
+  if(d.type === 'show'){
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const fresh = {cart: d.cart}; buffers = {};
+    for(const [id, a] of Object.entries(d.audio || {})){ try{ const ab = a.buf instanceof ArrayBuffer ? a.buf.slice(0) : a.buf.buffer.slice(a.buf.byteOffset, a.buf.byteOffset + a.buf.byteLength);
+        buffers[id] = await audioCtx.decodeAudioData(ab); }catch(e){ console.warn('audio', e); setMsg('Kon een liedje niet laden: ' + e.message); } }
+    const wasPlaying = playing; if(playing) stop();
+    show = fresh; window.currentCartridge = show.cart; songCues = show.cart.cues.filter(c => c.lane === 'song' && buffers[c.songId]); pauseT = 0;
+    $('step1').classList.add('hidden'); $('step2').classList.remove('hidden');
+    $('showName').textContent = (show.cart.title || 'Show') + (show.cart.artist ? ' — ' + show.cart.artist : '');
+    setMsg('Klaar! ' + songCues.length + ' liedje(s). Kies hieronder en zet je bril op.');
+    if(wasPlaying) play(0);
+  }else if(d.type === 'cues' && show && d.showId === show.cart.id){
+    show.cart.cues = d.cues; show.cart.pulses = d.pulses; window.currentCartridge = show.cart;
+    songCues = show.cart.cues.filter(c => c.lane === 'song' && buffers[c.songId]);
+  }
+}
+function sendBack(msg){ if(conn && conn.open && show){ msg.showId = show.cart.id; conn.send(msg); } }
+
+/* ---------- kamer kiezen ---------- */
+function drawRoomBtns(){ document.querySelectorAll('#room button').forEach(b => b.classList.toggle('sel', b.dataset.r === room.route)); }
+document.querySelectorAll('#room button').forEach(b => b.onclick = () => { room.route = b.dataset.r; store('room2', room); drawRoomBtns(); buildStrip(); });
+drawRoomBtns();
+
+/* ---------- muziek ---------- */
+let playing = false, t0 = 0, pauseT = 0, sources = [];
+const showEnd = () => { let e = 0; (show ? show.cart.cues : []).forEach(c => { if(c.lane === 'song') e = Math.max(e, c.start + c.dur); }); return e || 1; };
+const showTime = () => playing ? audioCtx.currentTime - t0 : pauseT;
+function play(from){
+  if(!show) return; stop(); audioCtx.resume();
+  const now = audioCtx.currentTime + 0.05; t0 = now - from;
+  songCues.forEach(sc => { const end = sc.start + sc.dur; if(end <= from) return;
+    const src = audioCtx.createBufferSource(); src.buffer = buffers[sc.songId]; src.connect(audioCtx.destination);
+    src.start(Math.max(now, t0 + sc.start), (sc.trimOffset || 0) + Math.max(0, from - sc.start), end - Math.max(from, sc.start)); sources.push(src); });
   playing = true;
 }
-function stop(keep){ sources.forEach(s => { try{ s.stop(); }catch(e){} }); sources = []; if(playing && !keep) pauseT = showTime(); else if(playing) pauseT = showTime(); playing = false; }
-function toggle(){ if(playing) stop(); else play(pauseT >= showEnd() - 0.2 ? 0 : pauseT); }
+function stop(){ sources.forEach(s => { try{ s.stop(); }catch(e){} }); sources = []; if(playing) pauseT = showTime(); playing = false; }
+function toggle(){ if(playing) stop(); else play(pauseT >= showEnd() - 0.3 ? 0 : pauseT); }
 function seek(d){ const t = Math.max(0, Math.min(showEnd(), showTime() + d)); if(playing) play(t); else pauseT = t; }
-$('play2d').onclick = () => { toggle(); };
-
-$('save').onclick = () => {
-  if(!show) return;
-  const blob = new Blob([JSON.stringify(show)], {type: 'application/json'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = ((show.cart.title || 'show') + '-vr').replace(/[^\w\-]+/g, '_') + '.rigvr'; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  status('Bewaard in je Downloads. Open het op je laptop in de editor.');
-};
 
 /* ---------- 3D ---------- */
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
-renderer.xr.enabled = true;
+renderer.xr.enabled = true; renderer.setClearColor(0x000000, 0);
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 50);
-camera.position.set(0, 1.6, 1.2);
-const orbit = new OrbitControls(camera, renderer.domElement); orbit.target.set(0, 1.4, -0.5); orbit.update();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.03, 60); camera.position.set(0, 1.6, 0.8); camera.lookAt(0, 2.2, -2);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-scene.add(new THREE.AmbientLight(0xffffff, 0.08));
 
-let roomGroup = new THREE.Group(), stripGroup = new THREE.Group(), bulbs = [], glowLights = [];
-scene.add(roomGroup, stripGroup);
-let arMode = false;
+// zachte gloed-textuur (rond, uitlopend) voor de lichtjes en de muur
+function glowTex(){ const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); return t; }
+const GLOW = glowTex();
+let arMode = false, darkRoom = null, stripGroup = new THREE.Group(), leds = [], halos = [], washes = [];
+scene.add(stripGroup);
 
 function stripPath(){
-  const {w, d, h} = room, x0 = -w / 2, x1 = w / 2, z0 = -d / 2 - 0.3, z1 = d / 2 - 0.3, m = 0.03;
-  const y = room.route === 'floor' ? 0.08 : room.route === 'mid' ? 1.5 : h - 0.06;
-  if(room.route === 'custom' && room.custom && room.custom.length >= 2) return room.custom.map(p => new THREE.Vector3(p[0], p[1], p[2]));
-  if(room.route === 'wall') return [new THREE.Vector3(x0 + m, h - 0.06, z0 + m), new THREE.Vector3(x1 - m, h - 0.06, z0 + m), new THREE.Vector3(x1 - m, h - 0.3, z0 + m), new THREE.Vector3(x0 + m, h - 0.3, z0 + m)];
-  if(room.route === 'L') return [new THREE.Vector3(x0 + m, y, z1 - m), new THREE.Vector3(x0 + m, y, z0 + m), new THREE.Vector3(x1 - m, y, z0 + m)];
-  return [new THREE.Vector3(x0 + m, y, z0 + m), new THREE.Vector3(x1 - m, y, z0 + m), new THREE.Vector3(x1 - m, y, z1 - m), new THREE.Vector3(x0 + m, y, z1 - m), new THREE.Vector3(x0 + m, y, z0 + m)];
+  const {w, d, h} = room, x0 = -w / 2, x1 = w / 2, z0 = -d + 0.6, z1 = 0.6, y = h - 0.05;
+  if(room.route === 'custom' && room.custom && room.custom.length >= 2) return room.custom.map(p => new THREE.Vector3(...p));
+  if(room.route === 'wall') return [new THREE.Vector3(x0, y, z0), new THREE.Vector3(x1, y, z0), new THREE.Vector3(x1, y - 0.25, z0), new THREE.Vector3(x0, y - 0.25, z0)];
+  if(room.route === 'L') return [new THREE.Vector3(x0, y, z1), new THREE.Vector3(x0, y, z0), new THREE.Vector3(x1, y, z0)];
+  return [new THREE.Vector3(x0, y, z0), new THREE.Vector3(x1, y, z0), new THREE.Vector3(x1, y, z1), new THREE.Vector3(x0, y, z1), new THREE.Vector3(x0, y, z0)];
 }
-// 50 lichtjes gelijk verdeeld over de lijn (zoals 10 m strip: het einde stopt waar de strip stopt)
-function pointsAlong(path, count){
+function pointsAlong(path){
   const segs = []; let total = 0;
   for(let i = 0; i < path.length - 1; i++){ const l = path[i].distanceTo(path[i + 1]); segs.push(l); total += l; }
   const len = Math.min(total, 10), out = [];
-  for(let k = 0; k < count; k++){
-    let s = (k + 0.5) / count * len, i = 0;
-    while(i < segs.length - 1 && s > segs[i]){ s -= segs[i]; i++; }
-    out.push(path[i].clone().lerp(path[i + 1], Math.min(1, s / segs[i])));
-  }
+  for(let k = 0; k < N; k++){ let s = (k + 0.5) / N * len, i = 0; while(i < segs.length - 1 && s > segs[i]){ s -= segs[i]; i++; }
+    const p = path[i].clone().lerp(path[i + 1], Math.min(1, s / Math.max(1e-6, segs[i]))); p.userData = {dir: path[i + 1].clone().sub(path[i]).normalize()}; out.push(p); }
   return out;
 }
-function buildRoom(){
-  scene.remove(roomGroup, stripGroup); roomGroup = new THREE.Group(); stripGroup = new THREE.Group(); bulbs = []; glowLights = [];
-  if(!arMode){
-    const {w, d, h} = room;
-    const mat = new THREE.MeshStandardMaterial({color: 0x9a9aa2, roughness: 0.9, side: THREE.BackSide});
-    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); box.position.set(0, h / 2, -0.3); roomGroup.add(box);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({color: 0x6b5a4a, roughness: 0.8}));
-    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.002, -0.3); roomGroup.add(floor);
-    // een bed en bureau als oriëntatie
-    const furn = (sx, sy, sz, x, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshStandardMaterial({color: c, roughness: 0.9})); m.position.set(x, sy / 2, z); roomGroup.add(m); };
-    furn(1.4, 0.5, 2, -w / 2 + 0.8, -0.3 + d / 2 - 1.1, 0x4a5a7a); furn(1.2, 0.75, 0.6, w / 2 - 0.7, -0.3 - d / 2 + 0.4, 0x7a6248);
-  }
-  const pts = pointsAlong(stripPath(), N);
-  const geo = new THREE.BoxGeometry(0.17, 0.025, 0.025);
+function buildStrip(){
+  scene.remove(stripGroup); stripGroup = new THREE.Group(); leds = []; halos = []; washes = [];
+  const pts = pointsAlong(stripPath());
+  const ledGeo = new THREE.BoxGeometry(0.19, 0.018, 0.012);
   pts.forEach((p, i) => {
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color: 0x111111}));
-    m.position.copy(p); if(i < pts.length - 1) m.lookAt(pts[i + 1]); m.rotateY(Math.PI / 2);
-    m.userData.light = i; stripGroup.add(m); bulbs.push(m);
+    const m = new THREE.Mesh(ledGeo, new THREE.MeshBasicMaterial({color: 0x050505}));
+    m.position.copy(p); m.lookAt(p.clone().add(new THREE.Vector3(-p.userData.dir.z, 0, p.userData.dir.x))); m.userData.i = i;
+    stripGroup.add(m); leds.push(m);
+    // gloed rond het lichtje
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: GLOW, color: 0x000000, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true}));
+    s.position.copy(p); s.scale.set(0.5, 0.5, 1); stripGroup.add(s); halos.push(s);
+    // licht dat op de muur/het plafond valt (groot, zacht)
+    const w = new THREE.Sprite(new THREE.SpriteMaterial({map: GLOW, color: 0x000000, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55}));
+    w.position.copy(p).add(new THREE.Vector3(0, -0.25, 0)); w.scale.set(1.1, 0.9, 1); stripGroup.add(w); washes.push(w);
   });
-  // 10 echte lampen langs de strip, die kleuren de muren (gemiddelde van 5 lichtjes)
-  for(let k = 0; k < 10; k++){ const L = new THREE.PointLight(0x000000, 0, 3.2, 1.6); L.position.copy(pts[k * 5 + 2]); stripGroup.add(L); glowLights.push(L); }
-  scene.add(roomGroup, stripGroup);
+  scene.add(stripGroup);
 }
-buildRoom();
+function buildDarkRoom(){
+  if(darkRoom) scene.remove(darkRoom);
+  darkRoom = new THREE.Group();
+  const {w, d, h} = room;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({color: 0x0b0b10, side: THREE.BackSide}));
+  box.position.set(0, h / 2, -d / 2 + 0.6); darkRoom.add(box);
+  const grid = new THREE.GridHelper(Math.max(w, d), 14, 0x1d2030, 0x14161f); grid.position.set(0, 0.002, -d / 2 + 0.6); darkRoom.add(grid);
+  scene.add(darkRoom);
+}
+buildStrip();
 
-/* ---------- menu (canvas-paneel) ---------- */
-const COLORS = ['#FF0000', '#FF6000', '#FFC800', '#00FF30', '#00D8FF', '#0030FF', '#9000FF', '#FF0080', '#FFFFFF'];
-const FX = [['flits', 'Flits'], ['veeg', 'Veeg'], ['vonken', 'Vonken'], ['golf', 'Golf'], ['komeet', 'Komeet']];
-let selColor = '#FF0080', selFx = 'flits', recordOn = true, placing = false, placePts = [], lastTouch = 0, undo = [];
-const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 640;
+/* ---------- pols-menu: zit op je linkerhand/controller, rechts bedien je ---------- */
+const COLORS = ['#FF0040', '#FF7000', '#FFE000', '#00FF60', '#00C8FF', '#B040FF'];
+const FX = [['flits', '✦ Flits'], ['veeg', '⇆ Veeg'], ['vonken', '✧ Vonken'], ['komeet', '➤ Komeet']];
+let selColor = COLORS[0], selFx = 'flits', placing = false, placePts = [], lastTouch = 0, undo = [], hudText = '', hudUntil = 0;
+const pc = document.createElement('canvas'); pc.width = 768; pc.height = 640;
 const ptex = new THREE.CanvasTexture(pc);
-const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.4), new THREE.MeshBasicMaterial({map: ptex, transparent: true}));
-panel.position.set(0, 1.25, -0.55); panel.rotation.x = -0.35; scene.add(panel);
+const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.192, 0.16), new THREE.MeshBasicMaterial({map: ptex, transparent: true, depthTest: false}));
+panel.renderOrder = 10; scene.add(panel);
 let buttons = [];
+function hud(t){ hudText = t; hudUntil = performance.now() + 3500; }
 function drawPanel(){
   const g = pc.getContext('2d'); buttons = [];
-  g.clearRect(0, 0, 1024, 640); g.fillStyle = 'rgba(14,17,24,.92)'; g.beginPath(); g.roundRect(0, 0, 1024, 640, 36); g.fill();
-  const t = showTime(), end = showEnd() || 1;
-  g.fillStyle = '#fff'; g.font = 'bold 40px system-ui'; g.fillText((show ? show.cart.title : 'Geen show') + '', 36, 62);
-  g.font = '30px monospace'; g.fillStyle = '#aab'; const mm = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-  g.fillText(mm(t) + ' / ' + mm(end), 760, 62);
-  g.fillStyle = '#2a3140'; g.fillRect(36, 86, 952, 16); g.fillStyle = '#ffb23e'; g.fillRect(36, 86, 952 * Math.min(1, t / end), 16);
-  buttons.push({x: 36, y: 76, w: 952, h: 36, act: 'scrub'});
-  const btn = (x, y, w, h, label, act, on) => { g.fillStyle = on ? '#ffb23e' : '#232a38'; g.beginPath(); g.roundRect(x, y, w, h, 18); g.fill();
-    g.fillStyle = on ? '#111' : '#fff'; g.font = 'bold 34px system-ui'; const tw = g.measureText(label).width; g.fillText(label, x + (w - tw) / 2, y + h / 2 + 12); buttons.push({x, y, w, h, act}); };
-  btn(36, 130, 160, 90, '⏪ 10', 'back');
-  btn(212, 130, 220, 90, playing ? '⏸ Pauze' : '▶ Speel', 'play', true);
-  btn(448, 130, 160, 90, '10 ⏩', 'fwd');
-  btn(624, 130, 180, 90, recordOn ? '● Opnemen' : '○ Kijken', 'rec', recordOn);
-  btn(820, 130, 168, 90, '↶ Terug', 'undo');
-  COLORS.forEach((c, i) => { const x = 36 + i * 106; g.fillStyle = c; g.beginPath(); g.roundRect(x, 250, 90, 90, 18); g.fill();
-    if(c === selColor){ g.lineWidth = 8; g.strokeStyle = '#fff'; g.stroke(); } buttons.push({x, y: 250, w: 90, h: 90, act: 'col:' + c}); });
-  FX.forEach(([id, l], i) => btn(36 + i * 192, 370, 176, 84, l, 'fx:' + id, selFx === id));
-  btn(36, 480, 300, 80, placing ? '✓ Klaar met plaatsen' : '📍 Strip plaatsen', 'place', placing);
-  btn(352, 480, 300, 80, '💾 Bewaren', 'save');
-  btn(668, 480, 320, 80, '✋ Menu hier', 'here');
-  g.font = '26px system-ui'; g.fillStyle = '#8a93a6';
-  g.fillText(placing ? 'Wijs elke hoek van je strip aan en druk de trekker (begin → einde).' : 'Raak een lichtje aan om op dit moment een effect te zetten.', 36, 610);
+  g.clearRect(0, 0, 768, 640); g.fillStyle = 'rgba(12,14,20,.94)'; g.beginPath(); g.roundRect(0, 0, 768, 640, 40); g.fill();
+  const t = showTime(), end = showEnd(), mm = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  g.fillStyle = '#fff'; g.font = 'bold 38px system-ui'; g.fillText(mm(t) + ' / ' + mm(end), 30, 58);
+  g.fillStyle = conn && conn.open ? '#5f5' : '#f86'; g.font = '28px system-ui'; g.fillText(conn && conn.open ? '● laptop' : '● los', 600, 56);
+  g.fillStyle = '#2a3140'; g.beginPath(); g.roundRect(30, 80, 708, 26, 13); g.fill();
+  g.fillStyle = '#ffb23e'; g.beginPath(); g.roundRect(30, 80, Math.max(26, 708 * Math.min(1, t / end)), 26, 13); g.fill();
+  buttons.push({x: 30, y: 70, w: 708, h: 46, act: 'scrub'});
+  const btn = (x, y, w, h, label, act, on, bg) => { g.fillStyle = on ? '#ffb23e' : (bg || '#232a38'); g.beginPath(); g.roundRect(x, y, w, h, 22); g.fill();
+    g.fillStyle = on ? '#111' : '#fff'; g.font = 'bold 40px system-ui'; const tw = g.measureText(label).width; g.fillText(label, x + (w - tw) / 2, y + h / 2 + 14); buttons.push({x, y, w, h, act}); };
+  btn(30, 132, 150, 110, '«', 'back'); btn(196, 132, 376, 110, playing ? '❚❚  Pauze' : '▶  Speel', 'play', true); btn(588, 132, 150, 110, '»', 'fwd');
+  COLORS.forEach((c, i) => { const x = 30 + i * 120; g.fillStyle = c; g.beginPath(); g.roundRect(x, 262, 106, 96, 22); g.fill();
+    if(c === selColor){ g.lineWidth = 10; g.strokeStyle = '#fff'; g.stroke(); } buttons.push({x, y: 262, w: 106, h: 96, act: 'col:' + c}); });
+  FX.forEach(([id, l], i) => btn(30 + i * 180, 378, 168, 96, l, 'fx:' + id, selFx === id));
+  btn(30, 494, 230, 100, '↶ Terug', 'undo'); btn(276, 494, 230, 100, placing ? '✓ Klaar' : '📍 Strip', 'place', placing); btn(522, 494, 216, 100, '⤢ Kamer', 'room');
+  if(performance.now() < hudUntil){ g.fillStyle = 'rgba(255,178,62,.95)'; g.beginPath(); g.roundRect(30, 600, 708, 34, 12); g.fill(); g.fillStyle = '#111'; g.font = '24px system-ui'; g.fillText(hudText.slice(0, 52), 42, 625); }
   ptex.needsUpdate = true;
 }
 function panelAct(act){
   if(act === 'play') toggle(); else if(act === 'back') seek(-10); else if(act === 'fwd') seek(10);
-  else if(act === 'rec') recordOn = !recordOn;
-  else if(act === 'undo'){ const last = undo.pop(); if(last && show) show.cart.cues = show.cart.cues.filter(c => !last.includes(c)); }
   else if(act.startsWith('col:')) selColor = act.slice(4);
   else if(act.startsWith('fx:')) selFx = act.slice(3);
-  else if(act === 'save') $('save').click();
-  else if(act === 'here') placePanelInFront();
+  else if(act === 'undo'){ const last = undo.pop(); if(last && show){ const ids = new Set(last.map(c => c.id)); show.cart.cues = show.cart.cues.filter(c => !ids.has(c.id)); sendBack({type: 'remove', ids: [...ids]}); hud('Laatste weggehaald'); } }
   else if(act === 'place'){
-    if(!placing){ placing = true; placePts = []; }
-    else { placing = false; if(placePts.length >= 2){ room.custom = placePts; room.route = 'custom'; $('route').value = 'custom'; store('room', room); buildRoom(); } }
+    if(!placing){ placing = true; placePts = []; hud('Wijs met je rechterhand de hoeken van je strip aan (begin → einde)'); }
+    else { placing = false; if(placePts.length >= 2){ room.custom = placePts; room.route = 'custom'; store('room2', room); drawRoomBtns(); buildStrip(); hud('Strip geplaatst ✓'); } }
   }
+  else if(act === 'room'){ const order = ['ceiling', 'wall', 'L', 'custom']; room.route = order[(order.indexOf(room.route) + 1) % order.length]; store('room2', room); drawRoomBtns(); buildStrip(); hud({ceiling: 'Rondom plafond', wall: 'Eén muur', L: 'Twee muren', custom: 'Zelf aangeduid'}[room.route]); }
   drawPanel();
 }
 function panelHit(uv){
-  const x = uv.x * 1024, y = (1 - uv.y) * 640;
+  const x = uv.x * 768, y = (1 - uv.y) * 640;
   for(const b of buttons) if(x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h){
-    if(b.act === 'scrub'){ const t = (x - 36) / 952 * showEnd(); if(playing) play(t); else pauseT = t; drawPanel(); return; }
-    panelAct(b.act); return;
+    if(b.act === 'scrub'){ const t = (x - 30) / 708 * showEnd(); if(playing) play(t); else pauseT = t; }
+    else panelAct(b.act);
+    return true;
   }
+  return false;
 }
-function placePanelInFront(){
-  const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera, p = new THREE.Vector3(), q = new THREE.Quaternion();
-  cam.getWorldPosition(p); cam.getWorldQuaternion(q);
-  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q); dir.y = 0; dir.normalize();
-  panel.position.copy(p).addScaledVector(dir, 0.55); panel.position.y = p.y - 0.3;
-  panel.lookAt(p.x, panel.position.y + 0.25, p.z);
-}
-drawPanel();
 
-/* ---------- een lichtje aanraken = effect op dit moment ---------- */
+/* ---------- aanraken = effect op dit moment ---------- */
 function touchLight(i){
-  if(!show || !recordOn) return;
-  const now = performance.now(); if(now - lastTouch < 110) return; lastTouch = now;
-  const t = showTime(), z = i / N * 100, c = selColor, dark = '#000000', made = [];
-  const mk = (p) => { const cue = Object.assign({id: 'vr' + Math.random().toString(36).slice(2, 9), lane: 'led-x', type: 'led', start: Math.max(0, t - 0.03), dur: 0.5,
-      speed: 80, bright: 100, zoneFrom: 0, zoneTo: 100, fadeIn: 0, fadeOut: 0.4, reverse: false, react: 0, stops: [{p: 0, c}], vr: true}, p);
-    normalizeLed(cue); show.cart.cues.push(cue); made.push(cue); };
-  const lo = Math.max(0, Math.round(z - 6)), hi = Math.min(100, Math.round(z + 6));
-  if(selFx === 'flits') mk({pattern: 'gradient', zoneFrom: lo, zoneTo: Math.max(lo + 1, hi), stops: [{p: 0, c: dark}, {p: 0.5, c}, {p: 1, c: dark}], dur: 0.45, fadeOut: 0.42});
+  if(!show) return;
+  if(!playing){ hud('Druk eerst op ▶ Speel'); return; }
+  const now = performance.now(); if(now - lastTouch < 120) return; lastTouch = now;
+  const t = showTime(), z = (i + 0.5) / N * 100, c = selColor, dark = '#000000', made = [];
+  const mk = p => { const cue = Object.assign({id: 'vr' + Math.random().toString(36).slice(2, 10), lane: 'led-x', start: Math.max(0, t - 0.03), dur: 0.5, speed: 80,
+    bright: 100, zoneFrom: 0, zoneTo: 100, fadeIn: 0, fadeOut: 0.4, reverse: false, react: 0, stops: [{p: 0, c}], vr: true}, p); normalizeLed(cue); show.cart.cues.push(cue); made.push(cue); };
+  const lo = Math.max(0, Math.round(z - 7)), hi = Math.min(100, Math.round(z + 7));
+  if(selFx === 'flits') mk({pattern: 'gradient', zoneFrom: lo, zoneTo: Math.max(lo + 1, hi), stops: [{p: 0, c: dark}, {p: 0.5, c}, {p: 1, c: dark}], dur: 0.5, fadeOut: 0.45});
   else if(selFx === 'veeg'){ mk({pattern: 'chase', zoneFrom: Math.round(z), zoneTo: 100, speed: 100, stops: [{p: 0, c}, {p: 1, c: dark}], dur: 0.6, fadeOut: 0.3});
-                             mk({pattern: 'chase', zoneFrom: 0, zoneTo: Math.max(1, Math.round(z)), reverse: true, speed: 100, stops: [{p: 0, c}, {p: 1, c: dark}], dur: 0.6, fadeOut: 0.3}); }
-  else if(selFx === 'vonken') mk({pattern: 'sparkle', zoneFrom: Math.max(0, lo - 8), zoneTo: Math.min(100, hi + 8), speed: 100, stops: [{p: 0, c}, {p: 1, c: '#FFFFFF'}], dur: 1, fadeOut: 0.8});
-  else if(selFx === 'golf') mk({pattern: 'wave', speed: 90, stops: [{p: 0, c}, {p: 1, c: dark}], dur: 1, fadeOut: 0.8});
+    mk({pattern: 'chase', zoneFrom: 0, zoneTo: Math.max(1, Math.round(z)), reverse: true, speed: 100, stops: [{p: 0, c}, {p: 1, c: dark}], dur: 0.6, fadeOut: 0.3}); }
+  else if(selFx === 'vonken') mk({pattern: 'sparkle', zoneFrom: Math.max(0, lo - 10), zoneTo: Math.min(100, hi + 10), speed: 100, stops: [{p: 0, c}, {p: 1, c: '#FFFFFF'}], dur: 1, fadeOut: 0.8});
   else mk({pattern: 'chase', zoneFrom: Math.round(z), zoneTo: 100, speed: 70, stops: [{p: 0, c}, {p: 1, c: dark}], dur: 1, fadeOut: 0.4});
-  if(made.length){ undo.push(made); if(undo.length > 200) undo.shift(); }
-  const b = bulbs[i]; if(b) b.scale.set(1.4, 1.4, 1.4);
+  undo.push(made); if(undo.length > 300) undo.shift();
+  sendBack({type: 'add', cues: made});
+  const h = halos[i]; if(h) h.scale.set(1.2, 1.2, 1);
 }
 
-/* ---------- controllers en handen ---------- */
-const ray = new THREE.Raycaster(), tmpM = new THREE.Matrix4();
-const ctrlFactory = new XRControllerModelFactory(), handFactory = new XRHandModelFactory();
+/* ---------- handen en controllers ---------- */
+const ray = new THREE.Raycaster(), tmpM = new THREE.Matrix4(), V = new THREE.Vector3();
+const cf = new XRControllerModelFactory(), hf = new XRHandModelFactory();
 const ctrls = [0, 1].map(i => {
   const c = renderer.xr.getController(i);
-  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({color: 0xffffff}));
-  line.scale.z = 3; c.add(line);
-  c.addEventListener('selectstart', () => { c.userData.down = true; pointerSelect(c); });
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.6}));
+  line.scale.z = 4; c.add(line);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008), new THREE.MeshBasicMaterial({color: 0xffffff})); dot.visible = false; scene.add(dot);
+  c.userData = {line, dot, handed: null};
+  c.addEventListener('connected', e => { c.userData.handed = e.data.handedness; c.userData.gamepad = e.data.gamepad; c.userData.isHand = !!e.data.hand; });
+  c.addEventListener('selectstart', () => { c.userData.down = true; select(c); });
   c.addEventListener('selectend', () => { c.userData.down = false; });
   scene.add(c);
-  const grip = renderer.xr.getControllerGrip(i); grip.add(ctrlFactory.createControllerModel(grip)); scene.add(grip);
-  const hand = renderer.xr.getHand(i); hand.add(handFactory.createHandModel(hand, 'mesh')); scene.add(hand);
-  c.userData.hand = hand; c.userData.line = line;
+  const grip = renderer.xr.getControllerGrip(i); grip.add(cf.createControllerModel(grip)); scene.add(grip); c.userData.grip = grip;
+  const hand = renderer.xr.getHand(i); hand.add(hf.createHandModel(hand, 'mesh')); scene.add(hand); c.userData.hand = hand;
   return c;
 });
-function rayFrom(c){ tmpM.identity().extractRotation(c.matrixWorld); ray.ray.origin.setFromMatrixPosition(c.matrixWorld); ray.ray.direction.set(0, 0, -1).applyMatrix4(tmpM); }
-function pointerSelect(c){
-  rayFrom(c);
-  const hp = ray.intersectObject(panel)[0];
-  if(hp){ panelHit(hp.uv); return; }
-  if(placing){ const p = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld); placePts.push([p.x, p.y, p.z]); status('Punt ' + placePts.length + ' gezet'); drawPanel(); return; }
-  const hb = ray.intersectObjects(bulbs)[0];
-  if(hb) touchLight(hb.object.userData.light);
+const leftOf = () => ctrls.find(c => c.userData.handed === 'left'), rightOf = () => ctrls.find(c => c.userData.handed === 'right');
+function aim(c){ tmpM.identity().extractRotation(c.matrixWorld); ray.ray.origin.setFromMatrixPosition(c.matrixWorld); ray.ray.direction.set(0, 0, -1).applyMatrix4(tmpM); }
+function select(c){
+  if(c === leftOf() && !c.userData.isHand) return;      // linkerhand draagt het menu
+  aim(c);
+  const hp = ray.intersectObject(panel)[0]; if(hp){ panelHit(hp.uv); return; }
+  if(placing){ const p = new THREE.Vector3(); (c.userData.isHand ? c.userData.hand.joints['index-finger-tip'] : c).getWorldPosition(p); placePts.push([p.x, p.y, p.z]); hud('Punt ' + placePts.length + ' gezet'); return; }
+  const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl);
 }
-// vinger: duwen tegen het menu of een lichtje (de top van je wijsvinger)
-let pokeCool = 0;
-function handPoke(){
-  ctrls.forEach(c => {
-    const hand = c.userData.hand, tip = hand.joints && hand.joints['index-finger-tip'];
-    c.userData.line.visible = !(tip && tip.visible);
-    if(!tip || !tip.visible) return;
-    const p = new THREE.Vector3(); tip.getWorldPosition(p);
-    // menu
-    const local = panel.worldToLocal(p.clone());
-    if(Math.abs(local.z) < 0.015 && Math.abs(local.x) < 0.32 && Math.abs(local.y) < 0.2 && performance.now() > pokeCool){
-      pokeCool = performance.now() + 450; panelHit({x: local.x / 0.64 + 0.5, y: local.y / 0.4 + 0.5});
+// makkelijker mikken: het lichtje dat het dichtst bij je straal ligt (binnen 25 cm)
+function nearestLedOnRay(){ let best = -1, bd = 0.25; leds.forEach((m, i) => { const d = ray.ray.distanceToPoint(m.position); if(d < bd){ bd = d; best = i; } }); return best; }
+
+// menu volgt je linkerhand (pols), anders zweeft het voor je
+function placeMenu(){
+  const L = leftOf();
+  if(L){
+    const src = L.userData.isHand ? L.userData.hand.joints['wrist'] : L.userData.grip;
+    if(src && (L.userData.isHand ? src.visible : true)){
+      src.getWorldPosition(V); const q = new THREE.Quaternion(); src.getWorldQuaternion(q);
+      panel.position.copy(V).add(new THREE.Vector3(0, 0.11, 0.0).applyQuaternion(q).setY(0.09));
+      const cam = renderer.xr.getCamera(); const cp = new THREE.Vector3(); cam.getWorldPosition(cp);
+      panel.lookAt(cp); panel.visible = true; return;
     }
-    // lichtjes (binnen 7 cm)
-    let best = -1, bd = 0.07;
-    bulbs.forEach((b, i) => { const d = b.position.distanceTo(p); if(d < bd){ bd = d; best = i; } });
-    if(best >= 0) touchLight(best);
-    // knijpen (duim + wijsvinger) tijdens plaatsen = punt zetten
-    const th = hand.joints['thumb-tip'];
-    if(placing && th){ const q = new THREE.Vector3(); th.getWorldPosition(q); const pinch = q.distanceTo(p) < 0.02;
-      if(pinch && !c.userData.pinch){ placePts.push([p.x, p.y, p.z]); drawPanel(); } c.userData.pinch = pinch; }
+  }
+  const cam = renderer.xr.getCamera(), cp = new THREE.Vector3(), cq = new THREE.Quaternion(); cam.getWorldPosition(cp); cam.getWorldQuaternion(cq);
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cq); dir.y = 0; dir.normalize();
+  panel.position.copy(cp).addScaledVector(dir, 0.45); panel.position.y = cp.y - 0.25; panel.lookAt(cp); panel.visible = true;
+}
+let pokeCool = 0, btnPrev = {};
+function inputs(){
+  ctrls.forEach((c, k) => {
+    const u = c.userData;
+    u.line.visible = !u.isHand && c !== leftOf();
+    // controller-knoppen: A/X = speel/pauze, B/Y = terug, duimstick links/rechts = 10 s
+    const gp = u.gamepad;
+    if(gp && !u.isHand){
+      const b = i => gp.buttons[i] && gp.buttons[i].pressed, was = btnPrev[k] || {};
+      if(b(4) && !was[4]) toggle();
+      if(b(5) && !was[5]) panelAct('undo');
+      const ax = gp.axes[2] || 0; if(Math.abs(ax) > 0.8 && !was.ax) seek(ax > 0 ? 10 : -10);
+      btnPrev[k] = {4: b(4), 5: b(5), ax: Math.abs(ax) > 0.8};
+      if(u.down && !placing && c !== leftOf()){ aim(c); const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl); }
+      // richtpunt tonen
+      if(c !== leftOf()){ aim(c); const hp = ray.intersectObject(panel)[0]; u.dot.visible = !!hp; if(hp) u.dot.position.copy(hp.point); }
+    }
+    // handen: tik met je wijsvinger op het menu of tegen een lichtje
+    const tip = u.hand && u.hand.joints && u.hand.joints['index-finger-tip'];
+    if(u.isHand && tip && tip.visible && c !== leftOf()){
+      tip.getWorldPosition(V);
+      const local = panel.worldToLocal(V.clone());
+      if(Math.abs(local.z) < 0.02 && Math.abs(local.x) < 0.096 && Math.abs(local.y) < 0.08 && performance.now() > pokeCool){
+        if(panelHit({x: local.x / 0.192 + 0.5, y: local.y / 0.16 + 0.5})) pokeCool = performance.now() + 400;
+      }
+      let best = -1, bd = 0.09; leds.forEach((m, i) => { const d = m.position.distanceTo(V); if(d < bd){ bd = d; best = i; } });
+      if(best >= 0) touchLight(best);
+      // ver weg wijzen + knijpen = lichtje dat je aanwijst
+      const th = u.hand.joints['thumb-tip'];
+      if(th){ const q = new THREE.Vector3(); th.getWorldPosition(q); const pinch = q.distanceTo(V) < 0.022;
+        if(pinch && !u.pinch){ if(placing){ placePts.push([V.x, V.y, V.z]); hud('Punt ' + placePts.length + ' gezet'); } else { aim(c); const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl); } }
+        u.pinch = pinch; }
+    }
   });
 }
-// trekker ingedrukt houden op een lichtje = schilderen
-function heldPaint(){ ctrls.forEach(c => { if(!c.userData.down || placing) return; rayFrom(c); const hb = ray.intersectObjects(bulbs)[0]; if(hb) touchLight(hb.object.userData.light); }); }
 
-/* ---------- start ---------- */
+/* ---------- starten ---------- */
 async function startXR(mode){
-  if(!navigator.xr){ status('Deze browser kan geen VR/AR. Open deze pagina in de browser van je Quest.'); return; }
-  const ok = await navigator.xr.isSessionSupported(mode).catch(() => false);
-  if(!ok){ status(mode === 'immersive-ar' ? 'AR werkt hier niet (alleen op de Quest 3).' : 'VR werkt hier niet.'); return; }
-  arMode = mode === 'immersive-ar'; buildRoom();
+  if(!navigator.xr || !(await navigator.xr.isSessionSupported(mode).catch(() => false))){ setMsg(mode === 'immersive-ar' ? 'Dit werkt alleen op de Quest. Probeer de donkere kamer.' : 'VR werkt hier niet: open deze pagina in de browser van je Quest.'); return; }
+  arMode = mode === 'immersive-ar';
+  if(arMode){ if(darkRoom){ scene.remove(darkRoom); darkRoom = null; } } else buildDarkRoom();
   const session = await navigator.xr.requestSession(mode, {optionalFeatures: ['local-floor', 'hand-tracking']});
   renderer.xr.setReferenceSpaceType('local-floor');
   await renderer.xr.setSession(session);
-  $('ui').style.display = 'none';
-  setTimeout(placePanelInFront, 400);
-  session.addEventListener('end', () => { $('ui').style.display = ''; arMode = false; buildRoom(); stop(); });
+  $('start').classList.add('hidden');
+  hud(room.route === 'custom' ? 'Druk ▶ en raak de lichtjes aan' : 'Tip: tik 📍 Strip om je echte strip aan te wijzen');
+  session.addEventListener('end', () => { $('start').classList.remove('hidden'); stop(); });
 }
 $('goAR').onclick = () => startXR('immersive-ar');
 $('goVR').onclick = () => startXR('immersive-vr');
 
-/* ---------- elke frame: de strip tekenen met dezelfde rekenregels als de editor en de ESP32 ---------- */
+/* ---------- elke frame ---------- */
 let lastPanel = 0;
+const black = new THREE.Color(0, 0, 0);
 renderer.setAnimationLoop(() => {
   const t = showTime();
   if(show){
     const act = show.cart.cues.filter(c => (c.lane || '').startsWith('led') && t >= c.start && t < c.start + c.dur);
-    ledPulseE = pulseEnergy(t);
-    const buf = ledFrame(act, t, N);
-    ledPulseE = null;
-    const mixes = show.cart.layerMix || {};
+    ledPulseE = pulseEnergy(t); const buf = ledFrame(act, t, N); ledPulseE = null;
     for(let i = 0; i < N; i++){
-      const r = Math.min(255, buf[i * 3]) / 255, g = Math.min(255, buf[i * 3 + 1]) / 255, b = Math.min(255, buf[i * 3 + 2]) / 255;
-      bulbs[i].material.color.setRGB(Math.max(0.04, r), Math.max(0.04, g), Math.max(0.04, b));
-      bulbs[i].scale.lerp(new THREE.Vector3(1, 1, 1), 0.2);
+      const r = Math.min(255, buf[i * 3]) / 255, g = Math.min(255, buf[i * 3 + 1]) / 255, b = Math.min(255, buf[i * 3 + 2]) / 255, v = Math.max(r, g, b);
+      leds[i].material.color.setRGB(0.03 + 0.97 * r, 0.03 + 0.97 * g, 0.03 + 0.97 * b);
+      halos[i].material.color.setRGB(r * 0.55, g * 0.55, b * 0.55); const s = 0.16 + 0.22 * v; halos[i].scale.lerp(new THREE.Vector3(s, s, 1), 0.35);
+      washes[i].material.color.setRGB(r * 0.09, g * 0.09, b * 0.09);
     }
-    glowLights.forEach((L, k) => { let r = 0, g = 0, b = 0; for(let j = k * 5; j < k * 5 + 5; j++){ r += Math.min(255, buf[j * 3]); g += Math.min(255, buf[j * 3 + 1]); b += Math.min(255, buf[j * 3 + 2]); }
-      L.color.setRGB(r / 1275, g / 1275, b / 1275); L.intensity = arMode ? 0 : 2.2 * Math.max(r, g, b) / 1275; });
-    void mixes;
   }
-  if(renderer.xr.isPresenting){ handPoke(); heldPaint(); }
-  if(performance.now() - lastPanel > 250){ lastPanel = performance.now(); drawPanel(); }
+  if(renderer.xr.isPresenting){ placeMenu(); inputs(); }
+  if(performance.now() - lastPanel > 200){ lastPanel = performance.now(); drawPanel(); }
   renderer.render(scene, camera);
 });
-window.__rigvr = {play, stop, touchLight, get show(){ return show; }, showTime};
+window.__rigvr = {play, stop, touchLight, onData, get show(){ return show; }, showTime, connect, setCode: c => { code = c; }};
 </script>
 </body>
 </html>

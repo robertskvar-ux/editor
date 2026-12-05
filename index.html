@@ -1706,6 +1706,11 @@ button:focus-visible,
 .pal-sw{width:30px;height:14px;border-radius:999px;display:inline-block;}
 .pal-row.small .pal-chip{font-size:9.5px;padding:2px 7px 2px 2px;}
 .pal-row.small .pal-sw{width:22px;height:11px;}
+.vr-link{background:linear-gradient(90deg,#3a2a6a,#1c4a6a)!important;color:#fff!important;}
+.vr-code{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.75);display:grid;place-items:center;}
+.vr-code > div{background:var(--panel-raised);border:1px solid var(--line);border-radius:16px;padding:26px 30px;text-align:center;max-width:460px;}
+.vr-code .big{font:700 64px 'JetBrains Mono',monospace;letter-spacing:.18em;color:var(--amber);margin:10px 0;}
+.vr-code .st{color:var(--text-dim);font-size:14px;margin-top:8px;}
 .brand .ver{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dimmer);margin-top:4px;letter-spacing:.04em;}
 .libx{position:fixed;inset:0;z-index:260;display:grid;grid-template-columns:250px 1fr;background:var(--void);color:var(--text);}
 .libx-side{background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:8px;overflow:auto;}
@@ -1842,8 +1847,9 @@ button:focus-visible,
     </div>
     <div class="new-cart-btn" id="newCartBtn" data-i18n="newCartridge">+ New Cartridge</div>
     <div class="new-cart-btn lib-open-btn" id="libOpenBtn">📚 Bibliotheek &amp; mappen</div>
-    <div class="new-cart-btn lib-open-btn" id="vrExportBtn" title="Bewaar deze show (met muziek) als .rigvr-bestand voor de VR-versie op je Quest">🥽 Naar VR (bestand)</div>
-    <div class="new-cart-btn lib-open-btn" id="vrImportBtn" title="Een .rigvr-bestand uit VR terug in je bibliotheek zetten">⬆ VR-bestand openen</div>
+    <div class="new-cart-btn lib-open-btn vr-link" id="vrLinkBtn" title="Verbind met je Quest: de show gaat er vanzelf naartoe, en wat je in VR aanraakt komt hier meteen terug">🥽 Verbind met Quest</div>
+    <div class="new-cart-btn lib-open-btn" id="vrExportBtn" style="display:none" title="Bewaar deze show (met muziek) als .rigvr-bestand voor de VR-versie op je Quest">🥽 Naar VR (bestand)</div>
+    <div class="new-cart-btn lib-open-btn" id="vrImportBtn" style="display:none" title="Een .rigvr-bestand uit VR terug in je bibliotheek zetten">⬆ VR-bestand openen</div>
     <input type="file" id="vrImportFile" class="hidden-file" accept=".rigvr,application/json">
     <div class="lib-label" data-i18n="cartridgeLibrary">CARTRIDGE LIBRARY</div>
     <div class="lib-list" id="libList"></div>
@@ -2773,6 +2779,7 @@ button:focus-visible,
       return;
     }
     setAutosaveState('CHANGED','saving');
+    if(window.__vrPush) window.__vrPush();
     autosaveTimer = setTimeout(async ()=>{
       try{
         currentCartridge.title = titleIn.value;
@@ -6786,7 +6793,7 @@ button:focus-visible,
   $('libOpenBtn').addEventListener('click', openLibrary);
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-05 · v51';
+  const EDITOR_VERSION = '2026-12-05 · v52';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -6824,6 +6831,83 @@ button:focus-visible,
     }catch(err){ console.error(err); toast('Kon het VR-bestand niet openen: ' + (err.message || err), 6000); }
   }
   $('vrExportBtn').addEventListener('click', exportForVR);
+
+  /* ===== LIVE VERBINDING MET DE QUEST (geen bestanden) =====
+     De laptop maakt een code van 4 cijfers. Op de Quest typ je die code: de show en de muziek gaan rechtstreeks
+     over je wifi naar de bril. Wat je daar aanraakt, komt hier meteen in de show en wordt bewaard. */
+  const vrLink = {peer: null, conns: [], code: null};
+  function loadPeerJs(){
+    if(window.Peer) return Promise.resolve();
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'; s.onload = res; s.onerror = () => rej(new Error('kon PeerJS niet laden')); document.head.appendChild(s); });
+  }
+  async function vrShowPayload(){
+    syncAudioEditsToCartridge();
+    currentCartridge.title = titleIn.value; currentCartridge.artist = artistIn.value;
+    const audio = {};
+    for(const s of (currentCartridge.songs || [])){
+      const a = await getAudioFile(s.id); if(!a) continue;
+      const buf = a.arrayBuffer || (a.blob ? await a.blob.arrayBuffer() : null);
+      if(buf) audio[s.id] = {name: s.name, type: a.type || 'audio/mpeg', buf};
+    }
+    return {type: 'show', cart: JSON.parse(JSON.stringify(currentCartridge)), audio, editor: EDITOR_VERSION};
+  }
+  function vrSetStatus(t){ const el = $('vrCodeSt'); if(el) el.textContent = t; const b = $('vrLinkBtn'); if(b) b.textContent = vrLink.conns.length ? '🥽 Quest verbonden ✓' : '🥽 Verbind met Quest'; }
+  async function vrSendShow(conn){
+    const targets = conn ? [conn] : vrLink.conns;
+    if(!targets.length) return;
+    vrSetStatus('Show en muziek worden verstuurd…');
+    const p = await vrShowPayload();
+    targets.forEach(c => { try{ c.send(p); }catch(e){} });
+    vrSetStatus('✓ Verbonden. Zet je bril op. Open je een andere show, dan gaat die er ook vanzelf naartoe.');
+  }
+  // kleine wijzigingen (zonder muziek) meteen doorsturen
+  let vrPushT = null;
+  window.__vrPush = () => { if(!vrLink.conns.length) return; clearTimeout(vrPushT); vrPushT = setTimeout(() => {
+    const msg = {type: 'cues', showId: currentCartridge.id, cues: JSON.parse(JSON.stringify(currentCartridge.cues || [])), pulses: currentCartridge.pulses || [], title: currentCartridge.title};
+    vrLink.conns.forEach(c => { try{ c.send(msg); }catch(e){} }); }, 600); };
+  function vrOnData(conn, d){
+    if(!d || !d.type) return;
+    if(d.type === 'hello'){ vrSendShow(conn); return; }
+    if(d.showId && d.showId !== currentCartridge.id) return;
+    if(d.type === 'add'){ (d.cues || []).forEach(c => { c.vr = true; currentCartridge.cues.push(c); }); }
+    else if(d.type === 'remove'){ const ids = new Set(d.ids || []); currentCartridge.cues = currentCartridge.cues.filter(c => !ids.has(c.id)); }
+    else return;
+    renderCues(); scheduleAutosave();
+    toast(d.type === 'add' ? '🥽 Toegevoegd vanuit VR' : '🥽 Weggehaald vanuit VR', 1200);
+  }
+  async function openVrLink(){
+    if(!currentCartridge.id) await saveCartridgeToStorage(currentCartridge);
+    let box = $('vrCode');
+    if(!box){
+      box = document.createElement('div'); box.id = 'vrCode'; box.className = 'vr-code';
+      box.innerHTML = `<div><h2 style="margin:0">🥽 Verbind met je Quest</h2>
+        <div class="st">1. Zet je Quest op en open de browser.<br>2. Ga naar <b>robertskvar-ux.github.io/editor/vr</b><br>3. Typ deze code:</div>
+        <div class="big" id="vrCodeNr">····</div>
+        <div class="st" id="vrCodeSt">Code maken…</div>
+        <div class="st" style="font-size:12px;margin-top:14px">Laptop en Quest moeten op hetzelfde wifi zitten. Laat dit venster gerust open of sluit het: de verbinding blijft.</div>
+        <button type="button" class="libx-btn" id="vrCodeClose" style="margin-top:14px">Sluiten</button></div>`;
+      document.body.appendChild(box);
+      $('vrCodeClose').onclick = () => box.remove();
+      box.addEventListener('click', e => { if(e.target === box) box.remove(); });
+    }
+    if(vrLink.peer && !vrLink.peer.destroyed){ $('vrCodeNr').textContent = vrLink.code; vrSetStatus(vrLink.conns.length ? '✓ Verbonden' : 'Wachten op je Quest…'); return; }
+    try{ await loadPeerJs(); }catch(e){ vrSetStatus('Geen internet? ' + e.message); return; }
+    const tryCode = () => {
+      const code = String(1000 + Math.floor(Math.random() * 9000));
+      const peer = new Peer('rigvr-' + code, window.RIG_PEER_CFG || {});
+      peer.on('open', () => { vrLink.peer = peer; vrLink.code = code; $('vrCodeNr') && ($('vrCodeNr').textContent = code); vrSetStatus('Wachten op je Quest…'); });
+      peer.on('error', err => { if(err.type === 'unavailable-id'){ peer.destroy(); tryCode(); } else vrSetStatus('Probleem: ' + err.type); });
+      peer.on('connection', conn => {
+        conn.on('open', () => { vrLink.conns.push(conn); vrSetStatus('Quest gevonden!'); });
+        conn.on('data', d => vrOnData(conn, d));
+        conn.on('close', () => { vrLink.conns = vrLink.conns.filter(c => c !== conn); vrSetStatus('Quest losgekoppeld'); });
+      });
+    };
+    tryCode();
+  }
+  $('vrLinkBtn').addEventListener('click', openVrLink);
+  window.__vrShowChanged = () => { if(vrLink.conns.length) vrSendShow(); };
+  { const _lc = loadCartridge; loadCartridge = async function(c){ const r = await _lc(c); if(!lib.busy) window.__vrShowChanged(); return r; }; }
   $('vrImportBtn').addEventListener('click', () => $('vrImportFile').click());
   $('vrImportFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if(f) importFromVR(f); });
 
