@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RIG VR</title>
+<style>
+  :root{--bg:#0b0d12;--panel:#151922;--line:#2a3140;--text:#e9edf5;--dim:#8a93a6;--amber:#ffb23e;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
+  #ui{position:fixed;left:0;top:0;bottom:0;width:380px;max-width:100%;overflow:auto;background:rgba(15,18,25,.96);border-right:1px solid var(--line);padding:18px;z-index:2;}
+  h1{margin:0 0 2px;font-size:22px} .ver{font:11px monospace;color:var(--dim);margin-bottom:14px}
+  h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:18px 0 8px}
+  label{display:block;font-size:13px;color:var(--dim);margin:8px 0 4px}
+  input[type=number],select{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px;font-size:15px}
+  .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  button,.btn{display:block;width:100%;margin:8px 0;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:13px;font-size:15px;cursor:pointer;text-align:center}
+  button.primary{background:var(--amber);color:#111;border-color:var(--amber);font-weight:700}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .info{font-size:13px;color:var(--dim);background:var(--panel);border-radius:8px;padding:10px;margin:8px 0}
+  #status{font-size:13px;color:var(--amber);min-height:1.4em}
+  canvas{display:block}
+  #hide{position:fixed;left:390px;top:10px;z-index:3;width:auto;padding:8px 12px}
+  @media(max-width:700px){#hide{left:auto;right:10px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="ui">
+  <h1>🥽 RIG VR</h1>
+  <div class="ver">versie 2026-12-05 · v51</div>
+  <div id="status">Kies eerst een show.</div>
+
+  <h2>1 · Show</h2>
+  <label class="btn" for="file">📂 .rigvr-bestand openen</label>
+  <input type="file" id="file" accept=".rigvr,application/json" style="display:none">
+  <div class="info" id="showInfo">Maak het bestand in de editor met <b>🥽 Naar VR (bestand)</b>.</div>
+
+  <h2>2 · Je kamer</h2>
+  <div class="row">
+    <div><label>Breed (m)</label><input type="number" id="rw" step="0.1" min="1" max="15"></div>
+    <div><label>Diep (m)</label><input type="number" id="rd" step="0.1" min="1" max="15"></div>
+    <div><label>Hoog (m)</label><input type="number" id="rh" step="0.1" min="1.8" max="5"></div>
+  </div>
+  <label>Waar hangt de ledstrip?</label>
+  <select id="route">
+    <option value="ceiling">Rondom tegen het plafond</option>
+    <option value="mid">Rondom op ooghoogte</option>
+    <option value="floor">Rondom tegen de vloer</option>
+    <option value="wall">Langs één muur (heen en terug)</option>
+    <option value="L">Langs twee muren (L-vorm)</option>
+    <option value="custom">Zelf aangeduid in VR/AR</option>
+  </select>
+  <div class="info">Met <b>AR</b> zie je je echte kamer (passthrough van de Quest 3). Kies daar in het menu <b>Strip plaatsen</b> en wijs met de controller de hoeken van je echte strip aan.</div>
+
+  <h2>3 · Starten</h2>
+  <button class="primary" id="goAR" disabled>👁 Start in je echte kamer (AR)</button>
+  <button id="goVR" disabled>🥽 Start in de namaakkamer (VR)</button>
+  <button id="play2d" disabled>▶ Afspelen op dit scherm</button>
+
+  <h2>4 · Bewaren</h2>
+  <button id="save" disabled>💾 Bewaar (.rigvr downloaden)</button>
+  <div class="info">Neem het bestand mee naar je laptop (bv. via Google Drive of een USB-kabel) en open het in de editor met <b>⬆ VR-bestand openen</b>. Daar exporteer je het naar de SD-kaart zoals altijd.</div>
+
+  <h2>In VR</h2>
+  <div class="info">
+    <b>Menu:</b> zweeft voor je; druk erop met je vinger of richt de controller en druk de trekker.<br>
+    <b>Lichten aanraken:</b> raak een lichtje aan met je vinger (of richt + trekker). Tijdens het afspelen wordt dat effect op dat moment in de show gezet. Blijf drukken om te "schilderen".<br>
+    <b>Kies</b> in het menu de kleur en het effect (flits, veeg, vonken, golf, komeet).<br>
+    <b>Ongedaan maken</b> haalt je laatste aanraking weg.
+  </div>
+</div>
+<button id="hide">☰ Menu</button>
+
+<script>
+  const LED_ANIMATED = {paint:true, solid:false, gradient:false, scroll:true, rainbow:true, wave:true, chase:true, pulse:true, strobe:true, sparkle:true};
+  const LED_USES_COLORS = {paint:false, solid:true, gradient:true, scroll:true, rainbow:false, wave:true, chase:true, pulse:true, strobe:true, sparkle:true};
+  const LED_QUICK = ['#FF0000','#FF7A00','#FFD000','#00FF40','#00E5FF','#0050FF','#9B30FF','#FF2FA0','#FFFFFF','#FFB46B'];
+  const frac = v => v - Math.floor(v);
+
+  /* ---- Zelf inkleuren: animaties (zelfde namen + wiskunde als rig_player.ino) ---- */
+  const PAINT_ANIMS = [
+    ['none','Stilstaand'], ['move','Bewegen (rondlopen)'], ['bounce','Heen en weer schuiven'],
+    ['breathe','Ademen'], ['blink','Knipperen'], ['strobe','Stroboscoop'],
+    ['wipein','Opbouwen (één voor één aan)'], ['wipeout','Wegvegen (één voor één uit)'],
+    ['wipeinout','Opbouwen en weer wegvegen'], ['center','Groeien vanuit het midden'],
+    ['chase','Lopend licht over je tekening'], ['twinkle','Fonkelen'],
+    ['flicker','Flikkeren (vuur)'], ['hue','Kleuren laten draaien']
+  ];
+  const PAINT_ANIM_IDS = PAINT_ANIMS.map(a => a[0]);
+  const PAINT_ACTIONS = [
+    ['fill','Alles kleur 1'], ['grad','Verloop 1 → 2'], ['alt','Om en om 1 / 2'], ['rainbow','Regenboog'],
+    ['random','Willekeurig'], ['mirror','Spiegelen'], ['flip','Omdraaien'], ['left','◀ Schuif'],
+    ['right','Schuif ▶'], ['clear','Alles uit']
+  ];
+  const PAINT_MAX = 100;               // max lights in one drawing (the ESP32 keeps 80 drawings of 100)
+  const PAINT_OFF = '#000000';
+  const HEX6 = /^#[0-9A-F]{6}$/i;
+  const clamp01 = v => v < 0 ? 0 : (v > 1 ? 1 : v);
+  const paintState = {color:'#FF3D9A', color2:'#00C8FF', tool:'brush', size:1};
+
+  function paintLen(){ return Math.max(1, Math.min(PAINT_MAX, ledLights(stripCfg()))); }
+
+  function resamplePix(pix, n){
+    const src = Array.isArray(pix) ? pix : [];
+    const out = new Array(n);
+    for(let i = 0; i < n; i++){
+      const c = src.length ? src[Math.min(src.length - 1, Math.floor(i * src.length / n))] : PAINT_OFF;
+      out[i] = HEX6.test(c || '') ? c.toUpperCase() : PAINT_OFF;
+    }
+    return out;
+  }
+
+  function rgbToHsv(r, g, b){
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if(d > 0){
+      if(mx === r) h = ((g - b) / d) / 6;
+      else if(mx === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    return [frac(h), mx > 0 ? d / mx : 0, mx / 255];
+  }
+
+  /* ---- PULSEN: elk geluidje geeft een korte, uitdovende opflakkering (zelfde formule als de player) ---- */
+  let ledPulseE = null;                 // null = geen pulsen (voorbeelden in menu's); anders 0..1
+  function pulseEnergy(t){
+    const P = currentCartridge.pulses;
+    if(!P || !P.length) return 0;
+    const ms = t * 1000;
+    // binair zoeken naar het eerste geluidje van de laatste 0,7 s
+    let lo = 0, hi = P.length / 2;
+    while(lo < hi){ const m = (lo + hi) >> 1; if(P[m * 2] < ms - 700) lo = m + 1; else hi = m; }
+    let e = 0;
+    for(let i = lo; i < P.length / 2 && P[i * 2] <= ms; i++){
+      const dt = (ms - P[i * 2]) / 1000, v = P[i * 2 + 1], type = Math.floor(v / 100), s = v % 100;
+      const a = type === 2 ? 0.65 : (type === 1 ? 0.35 : 0.18), tau = type === 2 ? 0.16 : (type === 1 ? 0.11 : 0.07);
+      e += a * (s / 99) * Math.exp(-dt / tau);
+    }
+    return Math.min(1, e);
+  }
+  // tussen de geluiden zit een reagerend blok wat lager; elk geluid tilt het even op, daarna glijdt het terug
+  function reactMul(cue){
+    if(!cue.react || ledPulseE === null) return 1;
+    const R = cue.react / 100;
+    return 1 - 0.35 * R + R * ledPulseE;
+  }
+
+  // Adds a hand-painted cue to buf. The drawing always covers the whole strip.
+  function ledRenderPaint(cue, t, N, buf){
+    const P = cue.pix.length;
+    if(!P) return;
+    const sp = cue.speed / 100, ph = t * (0.05 + 1.95 * sp);
+    let master = cue.bright / 100 * reactMul(cue);
+    if(cue.fadeIn > 0) master *= Math.min(1, t / cue.fadeIn);
+    if(cue.fadeOut > 0) master *= Math.max(0, Math.min(1, (cue.dur - t) / cue.fadeOut));
+    const pr = cue.dur > 0 ? clamp01(t / cue.dur) : 1;
+    const a = cue.anim, dir = cue.reverse ? -1 : 1;
+    let shift = 0;
+    if(a === 'move') shift = Math.floor(t * (1 + 29 * sp)) * dir;
+    else if(a === 'bounce'){ const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1); shift = Math.floor((tri - 0.5) * N * 0.5 + 0.5) * dir; }
+    let gl = 1;
+    if(a === 'breathe') gl = 0.5 - 0.5 * Math.cos(2 * Math.PI * ph);
+    else if(a === 'blink') gl = frac(ph * 2) < 0.5 ? 1 : 0;
+    else if(a === 'strobe') gl = frac(t * (2 + 18 * sp)) < 0.5 ? 1 : 0;
+    const fstep = Math.floor(t * (4 + 20 * sp));
+    const hueOff = a === 'hue' ? frac(ph * 0.5) : 0;
+    for(let j = 0; j < N; j++){
+      const s = ((j - shift) % N + N) % N;
+      const src = Math.min(P - 1, Math.floor(s * P / N));
+      let c = hexToRgb(cue.pix[src]);
+      if(!c[0] && !c[1] && !c[2]) continue;
+      const x = cue.reverse ? N - 1 - j : j;
+      let lvl = gl;
+      switch(a){
+        case 'wipein': lvl = clamp01(pr * N - x); break;
+        case 'wipeout': lvl = clamp01(x + 1 - pr * N); break;
+        case 'wipeinout': lvl = pr < 0.5 ? clamp01(pr * 2 * N - x) : clamp01(x + 1 - (pr - 0.5) * 2 * N); break;
+        case 'center': { const d = Math.abs(j - (N - 1) / 2) / (N / 2); lvl = clamp01((pr * 1.04 - d) * N / 2); break; }
+        case 'chase': lvl = Math.max(0, 1 - frac(ph - x / N) / 0.25); break;
+        case 'twinkle': lvl = 0.15 + 0.85 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph * 2 + ledHash(j))), 4); break;
+        case 'flicker': lvl = 0.45 + 0.55 * ledHash((j * 131 + fstep * 7919) >>> 0); break;
+        case 'hue': { const hsv = rgbToHsv(c[0], c[1], c[2]); c = hsvToRgb(hsv[0] + hueOff, hsv[1], hsv[2]); break; }
+      }
+      const m = lvl * master, o = j * 3;
+      buf[o] += c[0] * m; buf[o + 1] += c[1] * m; buf[o + 2] += c[2] * m;
+    }
+  }
+
+  // Turn any other LED pattern into a drawing (used when you switch a block to "Zelf inkleuren")
+  function snapshotPix(cue){
+    const n = paintLen();
+    const still = ['pulse','strobe','chase','wave','sparkle'].includes(cue.pattern) ? 'gradient' : cue.pattern;
+    const copy = Object.assign({}, cue, {pattern:still, start:0, dur:Math.max(1, cue.dur), fadeIn:0, fadeOut:0, bright:100});
+    const buf = ledFrame([copy], 0, n);
+    const out = [];
+    for(let i = 0; i < n; i++) out.push(rgbToHex(Math.min(255, buf[i*3]), Math.min(255, buf[i*3+1]), Math.min(255, buf[i*3+2])));
+    return out;
+  }
+
+  function hexToRgb(h){
+    h = String(h || '#000000').replace('#','');
+    if(h.length === 3) h = h.split('').map(x => x + x).join('');
+    const n = parseInt(h, 16) || 0;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgbToHex(r, g, b){
+    return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+  function hsvToRgb(h, s, v){
+    h = frac(h);
+    const i = Math.floor(h * 6), f = h * 6 - i;
+    const p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+    const m = [[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i % 6];
+    return [m[0] * 255, m[1] * 255, m[2] * 255];
+  }
+  function ledHash(i){
+    let h = Math.imul(i >>> 0, 2654435761) >>> 0;
+    h ^= h >>> 15;
+    h = Math.imul(h, 2246822519) >>> 0;
+    h ^= h >>> 13;
+    return (h & 0xFFFF) / 65535;
+  }
+
+  function normalizeLed(cue){
+    if(!cue.pattern){
+      const cols = (cue.colors && cue.colors.length) ? cue.colors : ['#FF3D9A'];
+      if(cols.length > 1){ cue.pattern = 'gradient'; cue.stops = cols.map((c, i) => ({p: i / (cols.length - 1), c})); }
+      else { cue.pattern = 'solid'; cue.stops = [{p:0, c:cols[0]}]; }
+    }
+    if(!LED_ANIMATED.hasOwnProperty(cue.pattern)) cue.pattern = 'solid';
+    if(!Array.isArray(cue.stops) || !cue.stops.length) cue.stops = [{p:0, c:'#FF3D9A'}];
+    cue.stops = cue.stops.slice(0, 6).map(s => ({
+      p: Math.max(0, Math.min(1, Number(s.p) || 0)),
+      c: /^#[0-9a-f]{6}$/i.test(s.c || '') ? s.c.toUpperCase() : '#FFFFFF'
+    })).sort((a, b) => a.p - b.p);
+    const num = (k, d, lo, hi) => { const v = Number(cue[k]); cue[k] = Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+    num('speed', 50, 0, 100); num('bright', 100, 0, 100); num('react', 0, 0, 100);
+    num('zoneFrom', 0, 0, 99); num('zoneTo', 100, 1, 100);
+    num('fadeIn', 0, 0, 60); num('fadeOut', 0, 0, 60);
+    if(cue.zoneTo <= cue.zoneFrom) cue.zoneTo = Math.min(100, cue.zoneFrom + 1);
+    cue.reverse = !!cue.reverse;
+    if(cue.pattern === 'paint'){
+      const n = paintLen();
+      const ok = Array.isArray(cue.pix) && cue.pix.length === n && cue.pix.every(c => HEX6.test(c));
+      if(!ok) cue.pix = resamplePix(cue.pix, n);
+      if(!PAINT_ANIM_IDS.includes(cue.anim)) cue.anim = 'none';
+      const uniq = [];
+      cue.pix.forEach(c => { if(c !== PAINT_OFF && !uniq.includes(c) && uniq.length < 6) uniq.push(c); });
+      cue.colors = uniq.length ? uniq : [PAINT_OFF];
+      return cue;
+    }
+    cue.colors = cue.stops.map(s => s.c);
+    return cue;
+  }
+
+  function ledColorAt(stops, u){
+    const n = stops.length;
+    if(n === 1 || u <= stops[0].p) return stops[0].rgb;
+    if(u >= stops[n - 1].p) return stops[n - 1].rgb;
+    for(let i = 0; i < n - 1; i++){
+      const a = stops[i], b = stops[i + 1];
+      if(u <= b.p){
+        const span = b.p - a.p;
+        const f = span > 1e-6 ? (u - a.p) / span : 0;
+        return [a.rgb[0] + (b.rgb[0] - a.rgb[0]) * f, a.rgb[1] + (b.rgb[1] - a.rgb[1]) * f, a.rgb[2] + (b.rgb[2] - a.rgb[2]) * f];
+      }
+    }
+    return stops[n - 1].rgb;
+  }
+
+  // Adds the cue's light (0..255 floats) to buf. t = seconds since the cue started.
+  function ledRenderCue(cue, t, N, buf){
+    if(cue.pattern === 'paint'){ ledRenderPaint(cue, t, N, buf); return; }
+    const zf = Math.round(cue.zoneFrom / 100 * N), zt = Math.round(cue.zoneTo / 100 * N), zn = zt - zf;
+    if(zn <= 0) return;
+    const stops = cue.stops.map(s => ({p: s.p, rgb: hexToRgb(s.c)}));
+    const sp = cue.speed / 100;
+    const ph = t * (0.05 + 1.95 * sp);
+    let master = cue.bright / 100 * reactMul(cue);
+    if(cue.fadeIn > 0) master *= Math.min(1, t / cue.fadeIn);
+    if(cue.fadeOut > 0) master *= Math.max(0, Math.min(1, (cue.dur - t) / cue.fadeOut));
+    const pat = cue.pattern;
+    const strobeOn = pat === 'strobe' ? frac(t * (2 + 18 * sp)) < 0.5 : true;
+    for(let k = 0; k < zn; k++){
+      let x = zn > 1 ? k / (zn - 1) : 0;
+      if(cue.reverse) x = 1 - x;
+      let c, lvl = 1;
+      switch(pat){
+        case 'gradient': c = ledColorAt(stops, x); break;
+        case 'scroll': { const u = frac(x - ph); c = ledColorAt(stops, u < 0.5 ? u * 2 : 2 - u * 2); break; }
+        case 'rainbow': c = hsvToRgb(frac(x - ph), 1, 1); break;
+        case 'wave': c = ledColorAt(stops, x); lvl = 0.5 + 0.5 * Math.sin(2 * Math.PI * (x * 2 - ph)); lvl *= lvl; break;
+        case 'chase': { c = ledColorAt(stops, x); lvl = Math.max(0, 1 - frac(ph - x) / 0.25); break; }
+        case 'pulse': c = ledColorAt(stops, x); lvl = 0.5 - 0.5 * Math.cos(2 * Math.PI * ph); break;
+        case 'strobe': c = ledColorAt(stops, x); lvl = strobeOn ? 1 : 0; break;
+        case 'sparkle': {
+          const i = zf + k, h = ledHash(i), h2 = ledHash(i * 7 + 3);
+          c = ledColorAt(stops, h2);
+          lvl = Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph * 2 + h)), 6);
+          break;
+        }
+        default: c = stops[0].rgb;
+      }
+      const m = lvl * master, o = (zf + k) * 3;
+      buf[o] += c[0] * m; buf[o + 1] += c[1] * m; buf[o + 2] += c[2] * m;
+    }
+  }
+
+  function ledFrame(cues, t, N){
+    const buf = new Float32Array(N * 3);
+    cues.forEach(c => { normalizeLed(c); ledRenderCue(c, t - c.start, N, buf); });
+    return buf;
+  }
+
+  // Jouw strip staat vast: 10 m = 50 stukjes van 20 cm, elk met een kleurchip (rood, blauw, groen)
+  // en een witte chip die altijd uit blijft. Dat zijn 100 chips en 50 lichtjes.
+  function stripCfg(){
+    const s = currentCartridge.strip || (currentCartridge.strip = {});
+    s.v = 5; s.count = 100; s.map = 'RBGOOO'; s.mix = 'off';
+    return s;
+  }
+  function ledLights(cfg){ return Math.max(1, Math.min(400, Math.floor(cfg.count * 3 / cfg.map.length))); }
+
+
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const status = t => { $('status').textContent = t; };
+const N = 50;                               // 10 m strip = 50 lichtjes van 20 cm
+const store = (k, v) => { try{ localStorage.setItem('rigvr-' + k, JSON.stringify(v)); }catch(e){} };
+const load = (k, d) => { try{ const v = localStorage.getItem('rigvr-' + k); return v ? JSON.parse(v) : d; }catch(e){ return d; } };
+
+let room = load('room', {w: 3.5, d: 4, h: 2.5, route: 'ceiling', custom: null});
+$('rw').value = room.w; $('rd').value = room.d; $('rh').value = room.h; $('route').value = room.route;
+['rw', 'rd', 'rh', 'route'].forEach(id => $(id).addEventListener('change', () => {
+  room.w = +$('rw').value || 3.5; room.d = +$('rd').value || 4; room.h = +$('rh').value || 2.5; room.route = $('route').value;
+  store('room', room); buildRoom();
+}));
+$('hide').onclick = () => { $('ui').style.display = $('ui').style.display === 'none' ? '' : 'none'; };
+
+/* ---------- show + muziek ---------- */
+let show = null, audioCtx = null, buffers = {}, songCues = [];
+const bytesOf = b64 => { const s = atob(b64), u = new Uint8Array(s.length); for(let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+const b64of = buf => { const u = new Uint8Array(buf); let s = ''; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if(!f) return;
+  status('Show laden…');
+  try{
+    const d = JSON.parse(await f.text());
+    if(d.format !== 'rigvr') throw new Error('Dit is geen .rigvr-bestand');
+    show = d; window.currentCartridge = d.cart;
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    buffers = {};
+    for(const [id, a] of Object.entries(d.audio || {})) buffers[id] = await audioCtx.decodeAudioData(bytesOf(a.b64).buffer);
+    songCues = (d.cart.cues || []).filter(c => c.lane === 'song' && buffers[c.songId]);
+    const leds = (d.cart.cues || []).filter(c => (c.lane || '').startsWith('led')).length;
+    $('showInfo').innerHTML = '<b>' + (d.cart.title || 'Show') + '</b> — ' + (d.cart.artist || '') + '<br>' + songCues.length + ' liedje(s), ' + leds + ' lichtblokken';
+    ['goAR', 'goVR', 'play2d', 'save'].forEach(id => $(id).disabled = false);
+    status('Klaar. Zet je Quest op en kies Start.');
+  }catch(err){ console.error(err); status('Fout: ' + err.message); }
+});
+function showEnd(){ let e = 0; (show ? show.cart.cues : []).forEach(c => { e = Math.max(e, c.start + c.dur); }); return e; }
+
+// afspelen: de tijd van de show = audioCtx-tijd sinds de start
+let playing = false, t0 = 0, pauseT = 0, sources = [];
+function showTime(){ return playing ? audioCtx.currentTime - t0 : pauseT; }
+function play(from){
+  if(!show) return;
+  stop(true);
+  audioCtx.resume();
+  const now = audioCtx.currentTime + 0.05;
+  t0 = now - from;
+  songCues.forEach(sc => {
+    const end = sc.start + sc.dur; if(end <= from) return;
+    const src = audioCtx.createBufferSource(); src.buffer = buffers[sc.songId];
+    const g = audioCtx.createGain(); g.gain.value = sc.volume !== undefined ? sc.volume / 100 : 1;
+    src.connect(g).connect(audioCtx.destination);
+    const startAt = Math.max(now, t0 + sc.start), off = (sc.trimOffset || 0) + Math.max(0, from - sc.start);
+    src.start(startAt, off, end - Math.max(from, sc.start));
+    sources.push(src);
+  });
+  playing = true;
+}
+function stop(keep){ sources.forEach(s => { try{ s.stop(); }catch(e){} }); sources = []; if(playing && !keep) pauseT = showTime(); else if(playing) pauseT = showTime(); playing = false; }
+function toggle(){ if(playing) stop(); else play(pauseT >= showEnd() - 0.2 ? 0 : pauseT); }
+function seek(d){ const t = Math.max(0, Math.min(showEnd(), showTime() + d)); if(playing) play(t); else pauseT = t; }
+$('play2d').onclick = () => { toggle(); };
+
+$('save').onclick = () => {
+  if(!show) return;
+  const blob = new Blob([JSON.stringify(show)], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = ((show.cart.title || 'show') + '-vr').replace(/[^\w\-]+/g, '_') + '.rigvr'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  status('Bewaard in je Downloads. Open het op je laptop in de editor.');
+};
+
+/* ---------- 3D ---------- */
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 50);
+camera.position.set(0, 1.6, 1.2);
+const orbit = new OrbitControls(camera, renderer.domElement); orbit.target.set(0, 1.4, -0.5); orbit.update();
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+scene.add(new THREE.AmbientLight(0xffffff, 0.08));
+
+let roomGroup = new THREE.Group(), stripGroup = new THREE.Group(), bulbs = [], glowLights = [];
+scene.add(roomGroup, stripGroup);
+let arMode = false;
+
+function stripPath(){
+  const {w, d, h} = room, x0 = -w / 2, x1 = w / 2, z0 = -d / 2 - 0.3, z1 = d / 2 - 0.3, m = 0.03;
+  const y = room.route === 'floor' ? 0.08 : room.route === 'mid' ? 1.5 : h - 0.06;
+  if(room.route === 'custom' && room.custom && room.custom.length >= 2) return room.custom.map(p => new THREE.Vector3(p[0], p[1], p[2]));
+  if(room.route === 'wall') return [new THREE.Vector3(x0 + m, h - 0.06, z0 + m), new THREE.Vector3(x1 - m, h - 0.06, z0 + m), new THREE.Vector3(x1 - m, h - 0.3, z0 + m), new THREE.Vector3(x0 + m, h - 0.3, z0 + m)];
+  if(room.route === 'L') return [new THREE.Vector3(x0 + m, y, z1 - m), new THREE.Vector3(x0 + m, y, z0 + m), new THREE.Vector3(x1 - m, y, z0 + m)];
+  return [new THREE.Vector3(x0 + m, y, z0 + m), new THREE.Vector3(x1 - m, y, z0 + m), new THREE.Vector3(x1 - m, y, z1 - m), new THREE.Vector3(x0 + m, y, z1 - m), new THREE.Vector3(x0 + m, y, z0 + m)];
+}
+// 50 lichtjes gelijk verdeeld over de lijn (zoals 10 m strip: het einde stopt waar de strip stopt)
+function pointsAlong(path, count){
+  const segs = []; let total = 0;
+  for(let i = 0; i < path.length - 1; i++){ const l = path[i].distanceTo(path[i + 1]); segs.push(l); total += l; }
+  const len = Math.min(total, 10), out = [];
+  for(let k = 0; k < count; k++){
+    let s = (k + 0.5) / count * len, i = 0;
+    while(i < segs.length - 1 && s > segs[i]){ s -= segs[i]; i++; }
+    out.push(path[i].clone().lerp(path[i + 1], Math.min(1, s / segs[i])));
+  }
+  return out;
+}
+function buildRoom(){
+  scene.remove(roomGroup, stripGroup); roomGroup = new THREE.Group(); stripGroup = new THREE.Group(); bulbs = []; glowLights = [];
+  if(!arMode){
+    const {w, d, h} = room;
+    const mat = new THREE.MeshStandardMaterial({color: 0x9a9aa2, roughness: 0.9, side: THREE.BackSide});
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); box.position.set(0, h / 2, -0.3); roomGroup.add(box);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({color: 0x6b5a4a, roughness: 0.8}));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.002, -0.3); roomGroup.add(floor);
+    // een bed en bureau als oriëntatie
+    const furn = (sx, sy, sz, x, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshStandardMaterial({color: c, roughness: 0.9})); m.position.set(x, sy / 2, z); roomGroup.add(m); };
+    furn(1.4, 0.5, 2, -w / 2 + 0.8, -0.3 + d / 2 - 1.1, 0x4a5a7a); furn(1.2, 0.75, 0.6, w / 2 - 0.7, -0.3 - d / 2 + 0.4, 0x7a6248);
+  }
+  const pts = pointsAlong(stripPath(), N);
+  const geo = new THREE.BoxGeometry(0.17, 0.025, 0.025);
+  pts.forEach((p, i) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color: 0x111111}));
+    m.position.copy(p); if(i < pts.length - 1) m.lookAt(pts[i + 1]); m.rotateY(Math.PI / 2);
+    m.userData.light = i; stripGroup.add(m); bulbs.push(m);
+  });
+  // 10 echte lampen langs de strip, die kleuren de muren (gemiddelde van 5 lichtjes)
+  for(let k = 0; k < 10; k++){ const L = new THREE.PointLight(0x000000, 0, 3.2, 1.6); L.position.copy(pts[k * 5 + 2]); stripGroup.add(L); glowLights.push(L); }
+  scene.add(roomGroup, stripGroup);
+}
+buildRoom();
+
+/* ---------- menu (canvas-paneel) ---------- */
+const COLORS = ['#FF0000', '#FF6000', '#FFC800', '#00FF30', '#00D8FF', '#0030FF', '#9000FF', '#FF0080', '#FFFFFF'];
+const FX = [['flits', 'Flits'], ['veeg', 'Veeg'], ['vonken', 'Vonken'], ['golf', 'Golf'], ['komeet', 'Komeet']];
+let selColor = '#FF0080', selFx = 'flits', recordOn = true, placing = false, placePts = [], lastTouch = 0, undo = [];
+const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 640;
+const ptex = new THREE.CanvasTexture(pc);
+const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.4), new THREE.MeshBasicMaterial({map: ptex, transparent: true}));
+panel.position.set(0, 1.25, -0.55); panel.rotation.x = -0.35; scene.add(panel);
+let buttons = [];
+function drawPanel(){
+  const g = pc.getContext('2d'); buttons = [];
+  g.clearRect(0, 0, 1024, 640); g.fillStyle = 'rgba(14,17,24,.92)'; g.beginPath(); g.roundRect(0, 0, 1024, 640, 36); g.fill();
+  const t = showTime(), end = showEnd() || 1;
+  g.fillStyle = '#fff'; g.font = 'bold 40px system-ui'; g.fillText((show ? show.cart.title : 'Geen show') + '', 36, 62);
+  g.font = '30px monospace'; g.fillStyle = '#aab'; const mm = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  g.fillText(mm(t) + ' / ' + mm(end), 760, 62);
+  g.fillStyle = '#2a3140'; g.fillRect(36, 86, 952, 16); g.fillStyle = '#ffb23e'; g.fillRect(36, 86, 952 * Math.min(1, t / end), 16);
+  buttons.push({x: 36, y: 76, w: 952, h: 36, act: 'scrub'});
+  const btn = (x, y, w, h, label, act, on) => { g.fillStyle = on ? '#ffb23e' : '#232a38'; g.beginPath(); g.roundRect(x, y, w, h, 18); g.fill();
+    g.fillStyle = on ? '#111' : '#fff'; g.font = 'bold 34px system-ui'; const tw = g.measureText(label).width; g.fillText(label, x + (w - tw) / 2, y + h / 2 + 12); buttons.push({x, y, w, h, act}); };
+  btn(36, 130, 160, 90, '⏪ 10', 'back');
+  btn(212, 130, 220, 90, playing ? '⏸ Pauze' : '▶ Speel', 'play', true);
+  btn(448, 130, 160, 90, '10 ⏩', 'fwd');
+  btn(624, 130, 180, 90, recordOn ? '● Opnemen' : '○ Kijken', 'rec', recordOn);
+  btn(820, 130, 168, 90, '↶ Terug', 'undo');
+  COLORS.forEach((c, i) => { const x = 36 + i * 106; g.fillStyle = c; g.beginPath(); g.roundRect(x, 250, 90, 90, 18); g.fill();
+    if(c === selColor){ g.lineWidth = 8; g.strokeStyle = '#fff'; g.stroke(); } buttons.push({x, y: 250, w: 90, h: 90, act: 'col:' + c}); });
+  FX.forEach(([id, l], i) => btn(36 + i * 192, 370, 176, 84, l, 'fx:' + id, selFx === id));
+  btn(36, 480, 300, 80, placing ? '✓ Klaar met plaatsen' : '📍 Strip plaatsen', 'place', placing);
+  btn(352, 480, 300, 80, '💾 Bewaren', 'save');
+  btn(668, 480, 320, 80, '✋ Menu hier', 'here');
+  g.font = '26px system-ui'; g.fillStyle = '#8a93a6';
+  g.fillText(placing ? 'Wijs elke hoek van je strip aan en druk de trekker (begin → einde).' : 'Raak een lichtje aan om op dit moment een effect te zetten.', 36, 610);
+  ptex.needsUpdate = true;
+}
+function panelAct(act){
+  if(act === 'play') toggle(); else if(act === 'back') seek(-10); else if(act === 'fwd') seek(10);
+  else if(act === 'rec') recordOn = !recordOn;
+  else if(act === 'undo'){ const last = undo.pop(); if(last && show) show.cart.cues = show.cart.cues.filter(c => !last.includes(c)); }
+  else if(act.startsWith('col:')) selColor = act.slice(4);
+  else if(act.startsWith('fx:')) selFx = act.slice(3);
+  else if(act === 'save') $('save').click();
+  else if(act === 'here') placePanelInFront();
+  else if(act === 'place'){
+    if(!placing){ placing = true; placePts = []; }
+    else { placing = false; if(placePts.length >= 2){ room.custom = placePts; room.route = 'custom'; $('route').value = 'custom'; store('room', room); buildRoom(); } }
+  }
+  drawPanel();
+}
+function panelHit(uv){
+  const x = uv.x * 1024, y = (1 - uv.y) * 640;
+  for(const b of buttons) if(x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h){
+    if(b.act === 'scrub'){ const t = (x - 36) / 952 * showEnd(); if(playing) play(t); else pauseT = t; drawPanel(); return; }
+    panelAct(b.act); return;
+  }
+}
+function placePanelInFront(){
+  const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera, p = new THREE.Vector3(), q = new THREE.Quaternion();
+  cam.getWorldPosition(p); cam.getWorldQuaternion(q);
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q); dir.y = 0; dir.normalize();
+  panel.position.copy(p).addScaledVector(dir, 0.55); panel.position.y = p.y - 0.3;
+  panel.lookAt(p.x, panel.position.y + 0.25, p.z);
+}
+drawPanel();
+
+/* ---------- een lichtje aanraken = effect op dit moment ---------- */
+function touchLight(i){
+  if(!show || !recordOn) return;
+  const now = performance.now(); if(now - lastTouch < 110) return; lastTouch = now;
+  const t = showTime(), z = i / N * 100, c = selColor, dark = '#000000', made = [];
+  const mk = (p) => { const cue = Object.assign({id: 'vr' + Math.random().toString(36).slice(2, 9), lane: 'led-x', type: 'led', start: Math.max(0, t - 0.03), dur: 0.5,
+      speed: 80, bright: 100, zoneFrom: 0, zoneTo: 100, fadeIn: 0, fadeOut: 0.4, reverse: false, react: 0, stops: [{p: 0, c}], vr: true}, p);
+    normalizeLed(cue); show.cart.cues.push(cue); made.push(cue); };
+  const lo = Math.max(0, Math.round(z - 6)), hi = Math.min(100, Math.round(z + 6));
+  if(selFx === 'flits') mk({pattern: 'gradient', zoneFrom: lo, zoneTo: Math.max(lo + 1, hi), stops: [{p: 0, c: dark}, {p: 0.5, c}, {p: 1, c: dark}], dur: 0.45, fadeOut: 0.42});
+  else if(selFx === 'veeg'){ mk({pattern: 'chase', zoneFrom: Math.round(z), zoneTo: 100, speed: 100, stops: [{p: 0, c}, {p: 1, c: dark}], dur: 0.6, fadeOut: 0.3});
+                             mk({pattern: 'chase', zoneFrom: 0, zoneTo: Math.max(1, Math.round(z)), reverse: true, speed: 100, stops: [{p: 0, c}, {p: 1, c: dark}], dur: 0.6, fadeOut: 0.3}); }
+  else if(selFx === 'vonken') mk({pattern: 'sparkle', zoneFrom: Math.max(0, lo - 8), zoneTo: Math.min(100, hi + 8), speed: 100, stops: [{p: 0, c}, {p: 1, c: '#FFFFFF'}], dur: 1, fadeOut: 0.8});
+  else if(selFx === 'golf') mk({pattern: 'wave', speed: 90, stops: [{p: 0, c}, {p: 1, c: dark}], dur: 1, fadeOut: 0.8});
+  else mk({pattern: 'chase', zoneFrom: Math.round(z), zoneTo: 100, speed: 70, stops: [{p: 0, c}, {p: 1, c: dark}], dur: 1, fadeOut: 0.4});
+  if(made.length){ undo.push(made); if(undo.length > 200) undo.shift(); }
+  const b = bulbs[i]; if(b) b.scale.set(1.4, 1.4, 1.4);
+}
+
+/* ---------- controllers en handen ---------- */
+const ray = new THREE.Raycaster(), tmpM = new THREE.Matrix4();
+const ctrlFactory = new XRControllerModelFactory(), handFactory = new XRHandModelFactory();
+const ctrls = [0, 1].map(i => {
+  const c = renderer.xr.getController(i);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({color: 0xffffff}));
+  line.scale.z = 3; c.add(line);
+  c.addEventListener('selectstart', () => { c.userData.down = true; pointerSelect(c); });
+  c.addEventListener('selectend', () => { c.userData.down = false; });
+  scene.add(c);
+  const grip = renderer.xr.getControllerGrip(i); grip.add(ctrlFactory.createControllerModel(grip)); scene.add(grip);
+  const hand = renderer.xr.getHand(i); hand.add(handFactory.createHandModel(hand, 'mesh')); scene.add(hand);
+  c.userData.hand = hand; c.userData.line = line;
+  return c;
+});
+function rayFrom(c){ tmpM.identity().extractRotation(c.matrixWorld); ray.ray.origin.setFromMatrixPosition(c.matrixWorld); ray.ray.direction.set(0, 0, -1).applyMatrix4(tmpM); }
+function pointerSelect(c){
+  rayFrom(c);
+  const hp = ray.intersectObject(panel)[0];
+  if(hp){ panelHit(hp.uv); return; }
+  if(placing){ const p = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld); placePts.push([p.x, p.y, p.z]); status('Punt ' + placePts.length + ' gezet'); drawPanel(); return; }
+  const hb = ray.intersectObjects(bulbs)[0];
+  if(hb) touchLight(hb.object.userData.light);
+}
+// vinger: duwen tegen het menu of een lichtje (de top van je wijsvinger)
+let pokeCool = 0;
+function handPoke(){
+  ctrls.forEach(c => {
+    const hand = c.userData.hand, tip = hand.joints && hand.joints['index-finger-tip'];
+    c.userData.line.visible = !(tip && tip.visible);
+    if(!tip || !tip.visible) return;
+    const p = new THREE.Vector3(); tip.getWorldPosition(p);
+    // menu
+    const local = panel.worldToLocal(p.clone());
+    if(Math.abs(local.z) < 0.015 && Math.abs(local.x) < 0.32 && Math.abs(local.y) < 0.2 && performance.now() > pokeCool){
+      pokeCool = performance.now() + 450; panelHit({x: local.x / 0.64 + 0.5, y: local.y / 0.4 + 0.5});
+    }
+    // lichtjes (binnen 7 cm)
+    let best = -1, bd = 0.07;
+    bulbs.forEach((b, i) => { const d = b.position.distanceTo(p); if(d < bd){ bd = d; best = i; } });
+    if(best >= 0) touchLight(best);
+    // knijpen (duim + wijsvinger) tijdens plaatsen = punt zetten
+    const th = hand.joints['thumb-tip'];
+    if(placing && th){ const q = new THREE.Vector3(); th.getWorldPosition(q); const pinch = q.distanceTo(p) < 0.02;
+      if(pinch && !c.userData.pinch){ placePts.push([p.x, p.y, p.z]); drawPanel(); } c.userData.pinch = pinch; }
+  });
+}
+// trekker ingedrukt houden op een lichtje = schilderen
+function heldPaint(){ ctrls.forEach(c => { if(!c.userData.down || placing) return; rayFrom(c); const hb = ray.intersectObjects(bulbs)[0]; if(hb) touchLight(hb.object.userData.light); }); }
+
+/* ---------- start ---------- */
+async function startXR(mode){
+  if(!navigator.xr){ status('Deze browser kan geen VR/AR. Open deze pagina in de browser van je Quest.'); return; }
+  const ok = await navigator.xr.isSessionSupported(mode).catch(() => false);
+  if(!ok){ status(mode === 'immersive-ar' ? 'AR werkt hier niet (alleen op de Quest 3).' : 'VR werkt hier niet.'); return; }
+  arMode = mode === 'immersive-ar'; buildRoom();
+  const session = await navigator.xr.requestSession(mode, {optionalFeatures: ['local-floor', 'hand-tracking']});
+  renderer.xr.setReferenceSpaceType('local-floor');
+  await renderer.xr.setSession(session);
+  $('ui').style.display = 'none';
+  setTimeout(placePanelInFront, 400);
+  session.addEventListener('end', () => { $('ui').style.display = ''; arMode = false; buildRoom(); stop(); });
+}
+$('goAR').onclick = () => startXR('immersive-ar');
+$('goVR').onclick = () => startXR('immersive-vr');
+
+/* ---------- elke frame: de strip tekenen met dezelfde rekenregels als de editor en de ESP32 ---------- */
+let lastPanel = 0;
+renderer.setAnimationLoop(() => {
+  const t = showTime();
+  if(show){
+    const act = show.cart.cues.filter(c => (c.lane || '').startsWith('led') && t >= c.start && t < c.start + c.dur);
+    ledPulseE = pulseEnergy(t);
+    const buf = ledFrame(act, t, N);
+    ledPulseE = null;
+    const mixes = show.cart.layerMix || {};
+    for(let i = 0; i < N; i++){
+      const r = Math.min(255, buf[i * 3]) / 255, g = Math.min(255, buf[i * 3 + 1]) / 255, b = Math.min(255, buf[i * 3 + 2]) / 255;
+      bulbs[i].material.color.setRGB(Math.max(0.04, r), Math.max(0.04, g), Math.max(0.04, b));
+      bulbs[i].scale.lerp(new THREE.Vector3(1, 1, 1), 0.2);
+    }
+    glowLights.forEach((L, k) => { let r = 0, g = 0, b = 0; for(let j = k * 5; j < k * 5 + 5; j++){ r += Math.min(255, buf[j * 3]); g += Math.min(255, buf[j * 3 + 1]); b += Math.min(255, buf[j * 3 + 2]); }
+      L.color.setRGB(r / 1275, g / 1275, b / 1275); L.intensity = arMode ? 0 : 2.2 * Math.max(r, g, b) / 1275; });
+    void mixes;
+  }
+  if(renderer.xr.isPresenting){ handPoke(); heldPaint(); }
+  if(performance.now() - lastPanel > 250){ lastPanel = performance.now(); drawPanel(); }
+  renderer.render(scene, camera);
+});
+window.__rigvr = {play, stop, touchLight, get show(){ return show; }, showTime};
+</script>
+</body>
+</html>

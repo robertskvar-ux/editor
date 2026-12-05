@@ -1706,6 +1706,7 @@ button:focus-visible,
 .pal-sw{width:30px;height:14px;border-radius:999px;display:inline-block;}
 .pal-row.small .pal-chip{font-size:9.5px;padding:2px 7px 2px 2px;}
 .pal-row.small .pal-sw{width:22px;height:11px;}
+.brand .ver{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dimmer);margin-top:4px;letter-spacing:.04em;}
 .libx{position:fixed;inset:0;z-index:260;display:grid;grid-template-columns:250px 1fr;background:var(--void);color:var(--text);}
 .libx-side{background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:8px;overflow:auto;}
 .libx-brand{font-weight:800;font-size:16px;padding:4px 8px 8px;}
@@ -1837,9 +1838,13 @@ button:focus-visible,
     <div class="brand">
       <div class="mark">RIG</div>
       <div class="sub">PERFORMANCE EDITOR</div>
+      <div class="ver" id="verLabel" title="Versie van de editor. Zie je een oud nummer? Druk Ctrl + F5.">versie …</div>
     </div>
     <div class="new-cart-btn" id="newCartBtn" data-i18n="newCartridge">+ New Cartridge</div>
     <div class="new-cart-btn lib-open-btn" id="libOpenBtn">📚 Bibliotheek &amp; mappen</div>
+    <div class="new-cart-btn lib-open-btn" id="vrExportBtn" title="Bewaar deze show (met muziek) als .rigvr-bestand voor de VR-versie op je Quest">🥽 Naar VR (bestand)</div>
+    <div class="new-cart-btn lib-open-btn" id="vrImportBtn" title="Een .rigvr-bestand uit VR terug in je bibliotheek zetten">⬆ VR-bestand openen</div>
+    <input type="file" id="vrImportFile" class="hidden-file" accept=".rigvr,application/json">
     <div class="lib-label" data-i18n="cartridgeLibrary">CARTRIDGE LIBRARY</div>
     <div class="lib-list" id="libList"></div>
   </div>
@@ -6779,6 +6784,48 @@ button:focus-visible,
     }
   }
   $('libOpenBtn').addEventListener('click', openLibrary);
+
+  /* ===== VERSIE ===== */
+  const EDITOR_VERSION = '2026-12-05 · v51';
+  $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
+
+  /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
+  const b64of = buf => { const u = new Uint8Array(buf); let s = ''; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const bytesOf = b64 => { const s = atob(b64), u = new Uint8Array(s.length); for(let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  async function exportForVR(){
+    currentCartridge.title = titleIn.value; currentCartridge.artist = artistIn.value;
+    syncAudioEditsToCartridge();
+    const audio = {};
+    for(const s of (currentCartridge.songs || [])){
+      const a = await getAudioFile(s.id);
+      if(!a) continue;
+      const buf = a.arrayBuffer || (a.blob ? await a.blob.arrayBuffer() : null);
+      if(buf) audio[s.id] = {name: s.name, type: a.type || 'audio/mpeg', b64: b64of(buf)};
+    }
+    if(!Object.keys(audio).length) return toast('Deze show heeft nog geen muziek');
+    const out = {format: 'rigvr', version: 1, editor: EDITOR_VERSION, cart: JSON.parse(JSON.stringify(currentCartridge)), audio};
+    const name = (slugify((currentCartridge.artist || '') + ' ' + (currentCartridge.title || '')) || 'show') + '.rigvr';
+    downloadBlob(new Blob([JSON.stringify(out)], {type: 'application/json'}), name);
+    toast('Bewaard als ' + name + ' — open het in de VR-versie op je Quest', 6000);
+  }
+  async function importFromVR(file){
+    try{
+      const d = JSON.parse(await file.text());
+      if(d.format !== 'rigvr' || !d.cart) throw new Error('geen .rigvr-bestand');
+      const cart = d.cart;
+      for(const [id, a] of Object.entries(d.audio || {})){
+        const song = (cart.songs || []).find(s => s.id === id) || {id, name: a.name};
+        await saveAudioFile(song, new File([bytesOf(a.b64)], a.name || 'song', {type: a.type || 'audio/mpeg'}));
+      }
+      await saveCartridgeToStorage(cart);
+      await loadCartridge(cart);
+      refreshLibrary();
+      toast('Show uit VR geopend en bewaard in je bibliotheek', 5000);
+    }catch(err){ console.error(err); toast('Kon het VR-bestand niet openen: ' + (err.message || err), 6000); }
+  }
+  $('vrExportBtn').addEventListener('click', exportForVR);
+  $('vrImportBtn').addEventListener('click', () => $('vrImportFile').click());
+  $('vrImportFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if(f) importFromVR(f); });
 
   $('exportBtn').addEventListener('click', exportEspCompact);
   $('autoBtn').addEventListener('click', openAutoPanel);
