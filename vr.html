@@ -36,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie 2026-12-05 · v53</div>
+  <div class="ver">versie 2026-12-05 · v54</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -477,8 +477,8 @@ function drawPanel(){
   COLORS.forEach((c, i) => { const x = 30 + i * 120; g.fillStyle = c; g.beginPath(); g.roundRect(x, 262, 106, 96, 22); g.fill();
     if(c === selColor){ g.lineWidth = 10; g.strokeStyle = '#fff'; g.stroke(); } buttons.push({x, y: 262, w: 106, h: 96, act: 'col:' + c}); });
   FX.forEach(([id, l], i) => btn(30 + i * 180, 378, 168, 96, l, 'fx:' + id, selFx === id));
-  btn(30, 494, 230, 100, '↶ Terug', 'undo'); btn(276, 494, 230, 100, placing ? '✕ Stop' : '📍 Strip', 'place', placing);
-  btn(522, 494, 100, 100, '▲', 'up'); btn(638, 494, 100, 100, '▼', 'down');
+  btn(30, 494, 150, 100, '↶', 'undo'); btn(192, 494, 172, 100, placing ? '✕ Stop' : '📍 Strip', 'place', placing);
+  btn(376, 494, 84, 100, '▲', 'up'); btn(470, 494, 84, 100, '▼', 'down'); btn(564, 494, 84, 100, '⟲', 'rotl'); btn(656, 494, 82, 100, '⟳', 'rotr');
   if(performance.now() < hudUntil){ g.fillStyle = 'rgba(255,178,62,.95)'; g.beginPath(); g.roundRect(30, 600, 708, 34, 12); g.fill(); g.fillStyle = '#111'; g.font = '24px system-ui'; g.fillText(hudText.slice(0, 52), 42, 625); }
   ptex.needsUpdate = true;
 }
@@ -491,6 +491,7 @@ function panelAct(act){
     if(!placing){ placing = true; placePts = []; hud('Wijs een hoek van je strip aan en druk'); }
     else { placing = false; placePts = []; preview.visible = false; hud('Plaatsen gestopt'); }
   }
+  else if(act === 'rotl') rotateStrip(5); else if(act === 'rotr') rotateStrip(-5);
   else if(act === 'up') nudgeHeight(0.05); else if(act === 'down') nudgeHeight(-0.05);
   else if(act === 'room'){ const order = ['ceiling', 'wall', 'L', 'custom']; room.route = order[(order.indexOf(room.route) + 1) % order.length]; store('room2', room); drawRoomBtns(); buildStrip(); hud({ceiling: 'Rondom plafond', wall: 'Eén muur', L: 'Twee muren', custom: 'Zelf aangeduid'}[room.route]); }
   drawPanel();
@@ -565,6 +566,19 @@ function updatePreview(){
   const pts = rectCorners(new THREE.Vector3(...placePts[0]), p);
   preview.geometry.setFromPoints(pts); preview.visible = true;
 }
+// DRAAIEN: de strip (of de rechthoek die je aan het plaatsen bent) draait rond zijn midden, 5 graden per keer
+function rotateStrip(deg){
+  const a = deg * Math.PI / 180;
+  if(placing){ placeYaw += a; hud('Gedraaid ' + (deg > 0 ? '⟲' : '⟳')); return; }
+  if(!(room.route === 'custom' && room.custom && room.custom.length >= 2)){
+    room.custom = stripPath().map(v => [v.x, v.y, v.z]); room.route = 'custom'; drawRoomBtns();
+  }
+  const pts = room.custom, uniq = pts.length > 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][2] === pts[pts.length - 1][2] ? pts.slice(0, -1) : pts;
+  const cx = uniq.reduce((s, p) => s + p[0], 0) / uniq.length, cz = uniq.reduce((s, p) => s + p[2], 0) / uniq.length;
+  const cs = Math.cos(a), sn = Math.sin(a);
+  room.custom = pts.map(p => { const x = p[0] - cx, z = p[2] - cz; return [cx + x * cs + z * sn, p[1], cz - x * sn + z * cs]; });
+  store('room2', room); buildStrip(); hud('Gedraaid ' + (deg > 0 ? '⟲' : '⟳') + ' 5°');
+}
 function nudgeHeight(d){ room.h = Math.max(1.5, Math.min(4.5, Math.round((room.h + d) * 100) / 100)); store('room2', room);
   if(room.route === 'custom' && room.custom && !placing){ room.custom = room.custom.map(p => [p[0], room.h, p[2]]); buildStrip(); }
   else buildStrip(); hud('Hoogte strip: ' + room.h.toFixed(2) + ' m'); }
@@ -625,7 +639,8 @@ function inputs(){
       const b = i => gp.buttons[i] && gp.buttons[i].pressed, was = btnPrev[k] || {};
       if(b(4) && !was[4]) toggle();
       if(b(5) && !was[5]) panelAct('undo');
-      const ax = gp.axes[2] || 0; if(Math.abs(ax) > 0.8 && !was.ax) seek(ax > 0 ? 10 : -10);
+      const ax = gp.axes[2] || 0;
+      if(Math.abs(ax) > 0.8 && !was.ax){ if(c === leftOf()) rotateStrip(ax > 0 ? -5 : 5); else seek(ax > 0 ? 10 : -10); }
       const ay = gp.axes[3] || 0; if(Math.abs(ay) > 0.8 && !was.ay) nudgeHeight(ay < 0 ? 0.05 : -0.05);
       btnPrev[k] = {4: b(4), 5: b(5), ax: Math.abs(ax) > 0.8, ay: Math.abs(ay) > 0.8};
       if(u.down && !placing && c !== leftOf()){ aim(c); const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl); }
@@ -685,7 +700,7 @@ renderer.setAnimationLoop(() => {
   if(performance.now() - lastPanel > 200){ lastPanel = performance.now(); drawPanel(); }
   renderer.render(scene, camera);
 });
-window.__rigvr = {THREE, addCorner, get room(){ return room; }, play, stop, touchLight, onData, get show(){ return show; }, showTime, connect, setCode: c => { code = c; }};
+window.__rigvr = {THREE, addCorner, rotateStrip, get room(){ return room; }, play, stop, touchLight, onData, get show(){ return show; }, showTime, connect, setCode: c => { code = c; }};
 </script>
 </body>
 </html>
