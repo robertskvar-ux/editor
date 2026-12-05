@@ -4561,6 +4561,13 @@ button:focus-visible,
   function pixComet(c, tail){ const n = paintLen(); return Array.from({length:n}, (_, i) => i < tail ? mixHex(i === tail - 1 ? lighten(c, 0.5) : c, PAINT_OFF, 1 - i / Math.max(1, tail - 1)) : PAINT_OFF); }
   function pixDot(c, w){ const n = paintLen(), m = Math.floor(n / 2); return Array.from({length:n}, (_, i) => { const d = Math.abs(i - m); return d < w ? c : (d === w ? darken(c, 0.55) : PAINT_OFF); }); }
   function pixBlocks(cols, size){ const n = paintLen(); return Array.from({length:n}, (_, i) => cols[Math.floor(i / size) % cols.length]); }
+  function pixStripes(c, w){ const n = paintLen(); return Array.from({length:n}, (_, i) => Math.floor(i / w) % 2 ? PAINT_OFF : c); }
+  function pixAlt(a, b){ const n = paintLen(); return Array.from({length:n}, (_, i) => i % 2 ? b : a); }
+  function pixHalf(a, b){ const n = paintLen(); return Array.from({length:n}, (_, i) => i < n / 2 ? a : b); }
+  function pixEdges(c, w){ const n = paintLen(); return Array.from({length:n}, (_, i) => (i < w || i >= n - w) ? c : PAINT_OFF); }
+  function pixSaw(c, per){ const n = paintLen(); return Array.from({length:n}, (_, i) => mixHex(c, PAINT_OFF, (i % per) / per)); }
+  function pixDots(a, b, seed){ const n = paintLen(); let s = seed || 7; return Array.from({length:n}, () => { s = (s * 9301 + 49297) % 233280; const r = s / 233280; return r < 0.18 ? a : (r < 0.3 ? b : PAINT_OFF); }); }
+  function pixTwinComet(c, tail){ const n = paintLen(), one = pixComet(c, tail); return Array.from({length:n}, (_, i) => one[i] !== PAINT_OFF ? one[i] : one[n - 1 - i]); }
   function pixGrad(cols){
     const n = paintLen();
     if(cols.length < 2) return Array.from({length:n}, () => cols[0]);
@@ -4863,10 +4870,23 @@ button:focus-visible,
         scheur:   (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'wipeinout', pix: pixGrad([P[0], C[0]]), bright: 75}),
         kleurdraai: (s, d, C, P) => add(84, 'led-fx', s, d, {pattern:'paint', anim:'hue', pix: pixGrad([C[0], C[2], C[0]]), speed: 80, bright: 70, fadeOut: d * 0.5}),
         komeet:   (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'move', pix: pixComet(C[0], 14), speed: 100, bright: 85, reverse: k % 2 === 1, fadeOut: d * 0.3}),
-        stapelen: (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'wipein', pix: pixBlocks([C[0], BLACK, C[2], BLACK], 3), bright: 80, fadeOut: d * 0.3})
+        stapelen: (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'wipein', pix: pixBlocks([C[0], BLACK, C[2], BLACK], 3), bright: 80, fadeOut: d * 0.3}),
+        strepenIn: (s, d, C) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'wipein', pix: pixStripes(C[0], 2), bright: 85, fadeOut: d * 0.4}),
+        stippenRegen: (s, d, C) => add(84, 'led-fx', s, d, {pattern:'paint', anim:'twinkle', pix: pixDots(C[0], C[2], k + 3), speed: 85, bright: 85, fadeOut: d * 0.5}),
+        helftWissel: (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'blink', pix: pixHalf(P[0], C[0]), speed: 70, bright: 80, fadeOut: d * 0.3}),
+        dubbelScan: (s, d, C) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'move', pix: pixTwinComet(C[0], 10), speed: 100, bright: 90, fadeOut: d * 0.3}),
+        stuiterIn: (s, d, C) => add(84, 'led-fx', s, d, {pattern:'paint', anim:'bounce', pix: pixComet(C[0], 12), speed: 100, bright: 85, fadeOut: d * 0.4}),
+        kleurVeeg: (s, d, C, P) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'wipein', pix: pixGrad([P[0], C[0], C[2]]), bright: 80, reverse: k % 2 === 0, fadeOut: d * 0.3}),
+        zaagGolf: (s, d, C) => add(84, 'led-fx', s, d, {pattern:'paint', anim:'move', pix: pixSaw(C[0], 12), speed: 100, bright: 80, fadeOut: d * 0.5}),
+        vierVlakken: (s, d, C) => [[0, 25], [25, 50], [50, 75], [75, 100]].forEach(([a, z], j) => add(88, 'led-fx', s + d * j * 0.15, d * 0.5,
+                     {pattern:'solid', stops: S1(j % 2 ? C[2] : C[0]), bright: 90, zoneFrom: a, zoneTo: z, fadeIn: 0.005, fadeOut: d * 0.4, _grp: 'vv' + k + ':' + s})),
+        randFlikker: (s, d, C) => add(84, 'led-fx', s, d, {pattern:'paint', anim:'flicker', pix: pixEdges(C[0], 14), speed: 95, bright: 85, fadeOut: d * 0.5}),
+        derdesTellen: (s, d, C) => [[0, 33], [33, 67], [67, 100]].forEach(([a, z], j) => add(88, 'led-fx', s + d * j * 0.25, d * (1 - j * 0.25),
+                     {pattern:'solid', stops: S1(C[j === 1 ? 2 : 0]), bright: 85, zoneFrom: a, zoneTo: z, fadeIn: 0.005, fadeOut: d * 0.3, _grp: 'dt' + k + ':' + s}))
       };
-      const TR_UP = ['gordijn', 'flitsdonker', 'botsing', 'vonken', 'golf', 'stapelen'], TR_DOWN = ['wegvegen', 'scheur', 'kleurdraai', 'golf'],
-            TR_SAME = ['veeg', 'blokjes', 'komeet', 'kleurdraai', 'botsing', 'vonken', 'scheur'];
+      const TR_UP = ['gordijn', 'flitsdonker', 'botsing', 'vonken', 'golf', 'stapelen', 'strepenIn', 'dubbelScan', 'vierVlakken', 'derdesTellen'],
+            TR_DOWN = ['wegvegen', 'scheur', 'kleurdraai', 'golf', 'stippenRegen', 'zaagGolf', 'kleurVeeg'],
+            TR_SAME = ['veeg', 'blokjes', 'komeet', 'kleurdraai', 'botsing', 'vonken', 'scheur', 'helftWissel', 'stuiterIn', 'randFlikker', 'stippenRegen', 'kleurVeeg', 'zaagGolf'];
       const pickTr = list => list[(k * 7 + cid * 3) % list.length];
       if(byMusic && prev){
         const P = prevC || Cs, d = Math.min(barT(sec.bar0 + 1) - t0, 4 * b);
@@ -4927,6 +4947,35 @@ button:focus-visible,
       // snare: licht aan de randen (antwoord op de kick in het midden)
       let grpNo = 0;
       const GRP = () => sec.t0 + ':' + (grpNo++);
+      const sd = (sec.t0 * 100) | 0;
+      // 25 extra beat-effecten: [eigenschappen, ...]; _t = [start, duur] als deel van de tel
+      const EXTRA_HITS = {
+        dotsTwinkle:  (c, c2) => [{pattern:'paint', anim:'twinkle', pix: pixDots(c, c2, sd + 1), speed: 90}],
+        stripesMove:  (c, c2, l, n) => [{pattern:'paint', anim:'move', pix: pixStripes(c, 2), speed: 100, reverse: n % 2 === 1}],
+        stripesBlink: (c) => [{pattern:'paint', anim:'blink', pix: pixStripes(c, 3), speed: 90}],
+        altFlip:      (c, c2) => [{pattern:'paint', anim:'blink', pix: pixAlt(c, c2), speed: 95}],
+        sawScroll:    (c, c2, l, n) => [{pattern:'paint', anim:'move', pix: pixSaw(c, 10), speed: 100, reverse: n % 2 === 0}],
+        halfFlip:     (c, c2) => [{pattern:'paint', anim:'blink', pix: pixHalf(c, c2), speed: 80}],
+        twinComet:    (c) => [{pattern:'paint', anim:'move', pix: pixTwinComet(c, 9), speed: 100}],
+        bounceDot:    (c) => [{pattern:'paint', anim:'bounce', pix: pixDot(c, 3), speed: 100}],
+        bounceComet:  (c) => [{pattern:'paint', anim:'bounce', pix: pixComet(c, 8), speed: 100}],
+        breatheStripes: (c, c2, l) => [{pattern:'paint', anim:'breathe', pix: pixStripes(c, 4), speed: spFor(1 / Math.max(0.2, l))}],
+        flickerEdges: (c) => [{pattern:'paint', anim:'flicker', pix: pixEdges(c, 10), speed: 95}],
+        hueBlocks:    (c, c2) => [{pattern:'paint', anim:'hue', pix: pixBlocks([c, c2], 5), speed: 100}],
+        wipeStripes:  (c, c2, l, n) => [{pattern:'paint', anim:'wipein', pix: pixStripes(c, 2), reverse: n % 2 === 1}],
+        wipeoutRadial: (c, c2) => [{pattern:'paint', anim:'wipeout', pix: pixRadial(c, c2)}],
+        centerDots:   (c, c2) => [{pattern:'paint', anim:'center', pix: pixDots(c, c2, sd + 5)}],
+        chaseAlt:     (c, c2) => [{pattern:'paint', anim:'chase', pix: pixAlt(c, PAINT_OFF), speed: 100}],
+        sawInOut:     (c, c2, l, n) => [{pattern:'paint', anim:'wipeinout', pix: pixSaw(c, 7), reverse: n % 2 === 1}],
+        quadFlash:    (c, c2) => [[0, 22], [26, 48], [52, 74], [78, 100]].map(([a, z], j) => ({pattern:'gradient', stops: G([darken(j % 2 ? c2 : c, 0.6), j % 2 ? c2 : c]), zoneFrom: a, zoneTo: z, fadeIn: 0.005})),
+        waveDouble:   (c, c2, l, n) => [{pattern:'wave', stops: G([c, BLACK, c2, BLACK]), speed: 100, reverse: n % 2 === 1}],
+        sparkleEdges: (c, c2) => [{pattern:'sparkle', stops: G([c, c2]), speed: 100, zoneFrom: 0, zoneTo: 25}, {pattern:'sparkle', stops: G([c2, c]), speed: 100, zoneFrom: 75, zoneTo: 100}],
+        centerSparkle: (c, c2) => [{pattern:'sparkle', stops: G([c, c2]), speed: 100, zoneFrom: 30, zoneTo: 70}],
+        stackFlash:   (c, c2) => [[0, 33], [33, 67], [67, 100]].map(([a, z], j) => ({pattern:'solid', stops: S1(j === 1 ? c2 : c), zoneFrom: a, zoneTo: z, fadeIn: 0.005, _t: [j * 0.22, 0.5]})),
+        scanBack:     (c) => [{pattern:'chase', stops: G([c, BLACK]), speed: 100, _t: [0, 0.5]}, {pattern:'chase', stops: G([c, BLACK]), speed: 100, reverse: true, _t: [0.5, 0.5]}],
+        tripleZip:    (c, c2) => [0, 1, 2].map(j => ({pattern:'chase', stops: G([j === 1 ? c2 : c, BLACK]), speed: 100, reverse: j === 1, _t: [j * 0.3, 0.4]})),
+        pulseRings:   (c, c2) => [0, 1].map(j => ({pattern:'paint', anim:'center', pix: pixRadial(j ? c2 : c, PAINT_OFF), _t: [j * 0.45, 0.55]}))
+      };
       const snareHitFixed = (pri, ts, len, col, bright) => {
         const g = GRP(), st = G([col, darken(col, 0.7)]);
         add(pri, 'led-hits', ts, len, {pattern:'gradient', stops: st, bright, zoneFrom: 0, zoneTo: 14, fadeIn: 0.01, fadeOut: len, _grp: g});
@@ -5015,6 +5064,11 @@ button:focus-visible,
           add(pri, 'led-hits', ts, len, {pattern:'scroll', stops: G([col, BLACK, col2, BLACK]), speed: 100, bright, reverse: n % 2 === 1, fadeOut: len * 0.7});
         else if(style === 'centerline') // een smalle lijn in het midden die openklapt
           add(pri, 'led-hits', ts, len, {pattern:'paint', anim:'center', pix: pixGrad([col, col2, col]), bright, fadeOut: len * 0.6});
+        else if(EXTRA_HITS[style]){      // de grote verzameling extra effecten
+          const list = EXTRA_HITS[style](col, col2, len, n), g = list.length > 1 ? GRP() : undefined;
+          list.forEach(pp => { const [dt, dd] = pp._t || [0, 1]; delete pp._t;
+            add(pri, 'led-hits', ts + len * dt, len * dd, Object.assign({bright, fadeOut: len * dd * 0.6}, pp, g ? {_grp: g} : {})); });
+        }
         else if(style === 'strobeburst')  // heel kort snel flikkeren (alleen als veilig licht uit staat)
           add(pri, 'led-hits', ts, Math.min(len, 0.3), {pattern:'strobe', stops: S1(col), speed: strobeSp(14), bright: Math.round(bright * 0.85)});
         else if(style === 'wide') add(pri, 'led-hits', ts, len, {pattern:'solid', stops: S1(col), bright: Math.round(bright * 0.8), fadeOut: len});
@@ -5029,8 +5083,9 @@ button:focus-visible,
       const KTHR = [0.35, 0.22, 0.12][SENS], DC = drumColOf(sec);
       const POOL = ['burst', 'laser', 'swing', 'collide', 'blocks', 'ripple', 'zip', 'scatter', 'triple', 'mirrorwave', 'comet', 'stack',
                     'wipeout', 'twinkle', 'blinkblocks', 'flicker', 'breathe', 'sweep', 'pingpong', 'split',
-                    'doublezip', 'bars', 'edgeflash', 'scrollhit', 'centerline'].concat(o.safe ? [] : ['strobeburst']);
-      const CALM_POOL = ['breathe', 'ripple', 'swing', 'burst', 'twinkle', 'comet', 'triple', 'scrollhit', 'centerline', 'edgeflash'];
+                    'doublezip', 'bars', 'edgeflash', 'scrollhit', 'centerline'].concat(Object.keys(EXTRA_HITS)).concat(o.safe ? [] : ['strobeburst']);
+      const CALM_POOL = ['breathe', 'ripple', 'swing', 'burst', 'twinkle', 'comet', 'triple', 'scrollhit', 'centerline', 'edgeflash',
+                         'dotsTwinkle', 'breatheStripes', 'bounceDot', 'centerDots', 'pulseRings', 'wipeoutRadial', 'sawInOut'];
       const pool = drumPart ? POOL : CALM_POOL;
       const drumBeat = (i, ts, kk, sn, dn, next, phraseNo) => {
         if(kk > KTHR && !(sec.type === 'calm' && kk < 0.5)){
@@ -5184,6 +5239,54 @@ button:focus-visible,
     if(bg.length){ const lastBg = bg[bg.length - 1].cue; lastBg.fadeOut = Math.min(3, lastBg.dur * 0.6); }
 
     // ÉÉN HOOFDROL TEGELIJK
+    /* ---- SPECIALE MOMENTEN (zoals een lichtontwerper ze op een concert zou programmeren) ---- */
+    if(byMusic && L > 0){
+      const bl = an.beatLen, bts = an.beats, X = (pri, lane, s, d, p) => add(pri, lane, s, d, p);
+      const ov = (s, d, p) => X(66, 'led-x', s, d, Object.assign({_hook: true}, p));   // overlay: komt bovenop de rest
+      an.sections.forEach((sec, k) => {
+        const C = coloursFor(sec, sec.level, 0, sec.t0), next = an.sections[k + 1];
+        // 1. opbouw-stotter: de laatste maat voor een drop flitst steeds sneller (8 -> 16 per maat)
+        if(sec.type === 'build' && next && next.type === 'drop' && !o.safe){
+          const e = sec.t1, n = 12;
+          for(let j = 0; j < n; j++){ const s = e - 2 * bl * Math.pow(1 - j / n, 1.6); X(90, 'led-fx', s, 0.06, {pattern:'solid', stops: S1(mixHex(C[0], '#FFFFFF', 0.3 + 0.5 * j / n)), bright: 50 + 4 * j, fadeOut: 0.05}); }
+          // 2. aftellen: de 4 tellen voor de drop lichten kwarten van de strip op, van buiten naar binnen
+          [[0, 12, 88, 100], [12, 25, 75, 88], [25, 38, 62, 75], [38, 50, 50, 62]].forEach((zz, j) => {
+            const s = e - (4 - j) * bl, g = 'cd' + k + j;
+            ov(s, (4 - j) * bl - 0.05, {pattern:'solid', stops: S1(C[0]), bright: 45 + 12 * j, zoneFrom: zz[0], zoneTo: zz[1], fadeIn: 0.01});
+            ov(s, (4 - j) * bl - 0.05, {pattern:'solid', stops: S1(C[0]), bright: 45 + 12 * j, zoneFrom: zz[2], zoneTo: zz[3], fadeIn: 0.01});
+          });
+        }
+        // 3. bekken/crash: een heldere klap -> vonkenregen over de hele strip
+        // 4. bas-schok in de drop: elke 8 tellen trilt de strip even
+        // 5. frase-einde: laatste tel van elke 4 maten een snelle veeg
+        const idx = beatRange(sec.t0, sec.t1);
+        idx.forEach((i, jj) => {
+          const t = bts[i];
+          if(an.hiB && an.hiB[i] > 0.88 && an.loudB && an.loudB[i] > 0.6) ov(t - HIT_LEAD, 2 * bl, {pattern:'sparkle', stops: G([mixHex(C[0], '#FFFFFF', 0.4), C[2]]), speed: 100, bright: 80, fadeOut: 1.8 * bl});
+          if(sec.type === 'drop' && jj % 8 === 4) ov(t - HIT_LEAD, bl, {pattern:'paint', anim:'flicker', pix: pixGrad([darken(C[0], 0.3), C[0], darken(C[0], 0.3)]), speed: 100, bright: 55, fadeOut: bl * 0.8});
+          if((sec.type === 'mid' || sec.type === 'high') && jj % 16 === 15) X(80, 'led-fx', t - HIT_LEAD, bl, {pattern:'chase', stops: G([C[2], BLACK]), speed: 100, bright: 80, reverse: (jj >> 4) % 2 === 1, fadeOut: bl * 0.3});
+        });
+        // 6. na de drop-explosie: twee maten kleurdraai in de achtergrond
+        if(sec.type === 'drop') ov(sec.t0 + 2 * bl, Math.min(8 * bl, sec.t1 - sec.t0 - 2 * bl), {pattern:'paint', anim:'hue', pix: pixGrad([C[0], C[2], C[0]]), speed: 40, bright: 30, fadeIn: bl, fadeOut: 2 * bl});
+        // 7. break: langzaam twinkelende sterretjes
+        if(sec.type === 'break' || sec.type === 'calm') ov(sec.t0, sec.t1 - sec.t0, {pattern:'paint', anim:'twinkle', pix: pixDots(mixHex(C[0], '#FFFFFF', 0.5), C[2], k + 11), speed: 20, bright: 35, fadeIn: 2 * bl, fadeOut: 2 * bl});
+        // 8. call & response in een couplet: om de 2 maten licht links, dan rechts
+        if(sec.type === 'mid' && sec.bar1 - sec.bar0 >= 4){
+          for(let bar = sec.bar0; bar < sec.bar1; bar += 2){
+            const s = barT(bar), right = ((bar - sec.bar0) >> 1) % 2 === 1;
+            if(s >= sec.t1) break;
+            ov(s, Math.min(2 * 4 * bl, sec.t1 - s), {pattern:'gradient', stops: right ? G([BLACK, C[2]]) : G([C[2], BLACK]), bright: 25, zoneFrom: right ? 70 : 0, zoneTo: right ? 100 : 30, fadeIn: bl, fadeOut: bl});
+          }
+        }
+      });
+      // 9. stilte in het liedje: vlak ervoor een felle klap, dan echt donker
+      if(an.audible) for(let q = 2; q < an.audible.length - 2; q++){
+        if(an.audible[q - 1] && !an.audible[q] && !an.audible[q + 1]) X(97, 'led-fx', q * 0.25 - 0.3, 0.3, {pattern:'solid', stops: S1('#FFFFFF'), bright: 90, fadeIn: 0.005, fadeOut: 0.28});
+      }
+      // 10. intro-zonsopgang: voor de eerste tel groeit een zachte gloed
+      if(bts.length && bts[0] > 1.5){ const C = coloursFor(an.sections[0], 0.3, 0, 0); ov(0.2, bts[0], {pattern:'paint', anim:'breathe', pix: pixRadial(C[0], PAINT_OFF), speed: 15, bright: 40, fadeIn: bts[0] * 0.8}); }
+    }
+
     /* ---- Herkenbare stukjes: als er een riff/melodietje bijkomt, krijgt het zijn EIGEN licht. Bij binnenkomst een opvallend moment,
             en dan op elke noot van dat stukje een vonk aan de zijkanten in een vast patroon. Komt hetzelfde stukje later terug,
             dan komt ook hetzelfde licht terug (herkenbaar), maar het reageert echt op wat je hoort. ---- */
