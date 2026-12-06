@@ -1847,6 +1847,7 @@ button:focus-visible,
     </div>
     <div class="new-cart-btn" id="newCartBtn" data-i18n="newCartridge">+ New Cartridge</div>
     <div class="new-cart-btn lib-open-btn" id="libOpenBtn">📚 Bibliotheek &amp; mappen</div>
+    <div class="new-cart-btn lib-open-btn" id="alarmBtn" title="Laat de player je 's ochtends wekken met licht en geluid">⏰ Wekker</div>
     <div class="new-cart-btn lib-open-btn vr-link" id="vrLinkBtn" title="Verbind met je Quest: de show gaat er vanzelf naartoe, en wat je in VR aanraakt komt hier meteen terug">🥽 Verbind met Quest</div>
     <div class="new-cart-btn lib-open-btn" id="vrExportBtn" style="display:none" title="Bewaar deze show (met muziek) als .rigvr-bestand voor de VR-versie op je Quest">🥽 Naar VR (bestand)</div>
     <div class="new-cart-btn lib-open-btn" id="vrImportBtn" style="display:none" title="Een .rigvr-bestand uit VR terug in je bibliotheek zetten">⬆ VR-bestand openen</div>
@@ -6793,7 +6794,7 @@ button:focus-visible,
   $('libOpenBtn').addEventListener('click', openLibrary);
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-05 · v56';
+  const EDITOR_VERSION = '2026-12-06 · v57';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -6906,6 +6907,146 @@ button:focus-visible,
     tryCode();
   }
   $('vrLinkBtn').addEventListener('click', openVrLink);
+
+  /* ===== WEKKER =====
+     De editor maakt een speciale show "wekker" (eerst een zonsopgang met licht, dan het wekgeluid met lichtshow)
+     en een bestand alarm.txt met het uur, de dagen en je wifi (voor de juiste tijd). Beide gaan naar de SD-kaart. */
+  const ALARM_KEY = 'rig-alarm';
+  const alarmCfg = Object.assign({time: '06:30', days: '1111100', on: true, lead: 10, snooze: 9, sound: 'belletje', showId: '', ssid: '', pass: '', repeat: 5},
+    (() => { try{ return JSON.parse(localStorage.getItem(ALARM_KEY) || '{}'); }catch(e){ return {}; } })());
+  const SOUNDS = [['belletje', '🔔 Zacht belletje'], ['melodie', '🎵 Rustige melodie'], ['vogels', '🐦 Vogeltjes'], ['piep', '⏰ Klassieke piep'], ['show', '🎶 Liedje uit een show'], ['eigen', '📁 Eigen geluid']];
+  // wekgeluiden maken (60 s, wordt een paar keer herhaald en zwelt aan)
+  async function synthAlarm(kind){
+    const sr = 44100, len = 60, oc = new OfflineAudioContext(2, sr * len, sr), out = oc.createGain(); out.connect(oc.destination);
+    out.gain.setValueAtTime(0.25, 0); out.gain.linearRampToValueAtTime(0.8, len);
+    const tone = (t, f, d, type, vol, glideTo) => { const o = oc.createOscillator(), g = oc.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+      if(glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g).connect(out); o.start(t); o.stop(t + d + 0.05); };
+    for(let t = 0.2; t < len - 2; ){
+      if(kind === 'belletje'){ [880, 1320, 1760].forEach((f, i) => tone(t, f, 2.2, 'sine', 0.35 / (i + 1))); t += 2.5; }
+      else if(kind === 'melodie'){ [523, 659, 784, 1047, 784, 659].forEach((f, i) => tone(t + i * 0.32, f, 0.9, 'triangle', 0.3)); t += 3.2; }
+      else if(kind === 'vogels'){ const n = 2 + Math.floor(Math.random() * 4); for(let i = 0; i < n; i++) tone(t + i * 0.13, 2600 + Math.random() * 900, 0.1, 'sine', 0.25, 3800 + Math.random() * 900); t += 0.8 + Math.random() * 1.6; }
+      else { for(let i = 0; i < 4; i++) tone(t + i * 0.18, 1000, 0.1, 'square', 0.18); t += 1.4; }
+    }
+    const buf = await oc.startRendering();
+    return new File([bufferToWav(buf)], 'wekker-' + kind + '.wav', {type: 'audio/wav'});
+  }
+  async function alarmSoundFile(){
+    if(alarmCfg.sound === 'eigen'){ if(!alarmCfg._file) throw new Error('kies eerst je eigen geluid'); return alarmCfg._file; }
+    if(alarmCfg.sound === 'show'){
+      const cart = alarmCfg.showId ? await libGet(alarmCfg.showId) : null; const s = cart && (cart.songs || [])[0];
+      if(!s) throw new Error('kies een show'); const a = await getAudioFile(s.id); if(!a) throw new Error('die show heeft geen muziek');
+      const buf = a.arrayBuffer || await a.blob.arrayBuffer(); return new File([buf], s.name || 'liedje', {type: a.type || 'audio/mpeg'});
+    }
+    return synthAlarm(alarmCfg.sound);
+  }
+  async function buildAlarmShow(){
+    const file = await alarmSoundFile(), lead = Math.max(0, alarmCfg.lead) * 60;
+    const old = await libGet('wekker-show');
+    const cart = blankCartridge(); cart.id = 'wekker-show'; cart.title = 'Wekker'; cart.artist = '⏰'; cart.folder = 'Wekker';
+    if(old) ['autoLevel', 'autoSens', 'autoColorMode', 'autoPulse', 'safeLight'].forEach(k => { if(old[k] !== undefined) cart[k] = old[k]; });
+    libResetEditorTo(cart);
+    await addSongFromFile(file);
+    const sc = currentCartridge.cues.find(c => c.lane === 'song');
+    const reps = alarmCfg.sound === 'show' || alarmCfg.sound === 'eigen' ? 1 : Math.max(1, alarmCfg.repeat);
+    for(let i = 1; i < reps; i++) currentCartridge.cues.push(Object.assign({}, sc, {id: uid(), start: sc.dur * i}));
+    await runAuto({});
+    // alles opschuiven: eerst de zonsopgang
+    if(lead){
+      currentCartridge.cues.forEach(c => { c.start += lead; });
+      if(currentCartridge.pulses) for(let i = 0; i < currentCartridge.pulses.length; i += 2) currentCartridge.pulses[i] += lead * 1000;
+      const sun = [['#300000', 0, 1, 30], ['#C02000', 0.25, 0.8, 45], ['#FF6A10', 0.5, 0.6, 60], ['#FFB060', 0.75, 0.45, 75]];
+      sun.forEach(([c, a, fi, br]) => currentCartridge.cues.push(Object.assign(mkLedCueForAlarm(c, a * lead, lead * (1 - a) + 2, br, lead * (1 - a) * fi))));
+    }
+    currentCartridge.durationSec = Math.max(...currentCartridge.cues.map(c => c.start + c.dur));
+    syncAudioEditsToCartridge();
+    await saveCartridgeToStorage(currentCartridge);
+    await loadCartridge(JSON.parse(JSON.stringify(currentCartridge)));
+  }
+  function mkLedCueForAlarm(col, start, dur, bright, fadeIn){
+    const c = {id: uid(), lane: 'led-strip', start, dur, pattern: 'gradient', speed: 20, bright, reverse: false, zoneFrom: 0, zoneTo: 100,
+      fadeIn, fadeOut: 2, stops: [{p: 0, c: col}, {p: 0.5, c: mixHex(col, '#FFFFFF', 0.15)}, {p: 1, c: col}]};
+    normalizeLed(c); return c;
+  }
+  function alarmTxt(){
+    return ['ON=' + (alarmCfg.on ? 1 : 0), 'TIME=' + alarmCfg.time, 'DAYS=' + alarmCfg.days, 'LEAD=' + Math.round(alarmCfg.lead * 60),
+      'SNOOZE=' + alarmCfg.snooze, 'SHOW=wekker', 'WIFI=' + alarmCfg.ssid, 'PASS=' + alarmCfg.pass, 'TZ=CET-1CEST,M3.5.0,M10.5.0/3'].join('\n') + '\n';
+  }
+  async function exportAlarm(){
+    const st = $('alStatus');
+    try{
+      if(!alarmCfg.ssid) throw new Error('vul je wifi in: zonder wifi kent de player het uur niet');
+      st.textContent = 'Wekker-show maken (geluid + lichten)…';
+      await buildAlarmShow();
+      st.textContent = 'Kies nu de SD-kaart (de bovenste map)…';
+      const {files} = await buildExportFiles();
+      const txt = new Blob([alarmTxt()], {type: 'text/plain'});
+      if(window.showDirectoryPicker){
+        try{
+          const root = await window.showDirectoryPicker({mode: 'readwrite'});
+          await writeShowToDir(root, 'wekker', files);
+          const fh = await root.getFileHandle('alarm.txt', {create: true}); const w = await fh.createWritable(); await w.write(txt); await w.close();
+          st.textContent = '✓ Op de SD-kaart gezet. Steek hem in de player en zet hem aan.'; toast('Wekker staat op de SD-kaart'); return;
+        }catch(err){ if(err && err.name === 'AbortError'){ st.textContent = 'Geannuleerd.'; return; } }
+      }
+      const z = [{name: 'alarm.txt', data: new Uint8Array(await txt.arrayBuffer())}];
+      for(const f of files) z.push({name: 'shows/wekker/' + f.name, data: new Uint8Array(await f.blob.arrayBuffer())});
+      downloadBlob(zipStore(z), 'wekker.zip');
+      st.textContent = '✓ wekker.zip gedownload. Pak hem uit in de bovenste map van de SD-kaart.';
+    }catch(err){ console.error(err); st.textContent = '⚠ ' + (err.message || err); }
+  }
+  async function openAlarm(){
+    let p = $('alarmPanel'); if(p){ p.remove(); return; }
+    const metas = await listCartridges();
+    p = document.createElement('div'); p.id = 'alarmPanel'; p.className = 'libx-modal';
+    const DAYN = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+    p.innerHTML = `<div class="libx-dialog">
+      <h3>⏰ Wekker</h3>
+      <div class="libx-dim">De player wekt je met een zonsopgang van licht en daarna geluid met een lichtshow. Kort op de knop drukken = sluimeren, lang drukken = uit.</div>
+      <label class="libx-lbl">Hoe laat?</label>
+      <input type="time" id="alTime" class="libx-search" value="${alarmCfg.time}" style="font-size:28px">
+      <label class="libx-lbl">Welke dagen?</label>
+      <div class="libx-seg" id="alDays">${DAYN.map((d, i) => `<button type="button" data-i="${i}" class="${alarmCfg.days[i] === '1' ? 'sel' : ''}">${d}</button>`).join('')}</div>
+      <label class="libx-lbl">Wekker</label>
+      <div class="libx-seg" id="alOn"><button type="button" data-v="1" class="${alarmCfg.on ? 'sel' : ''}">Aan</button><button type="button" data-v="0" class="${alarmCfg.on ? '' : 'sel'}">Uit</button></div>
+      <label class="libx-lbl">Zonsopgang (lichten komen langzaam op vóór het geluid)</label>
+      <div class="libx-seg" id="alLead">${[0, 5, 10, 15, 20, 30].map(m => `<button type="button" data-v="${m}" class="${alarmCfg.lead === m ? 'sel' : ''}">${m ? m + ' min' : 'geen'}</button>`).join('')}</div>
+      <label class="libx-lbl">Geluid</label>
+      <div class="libx-seg" id="alSound">${SOUNDS.map(([v, l]) => `<button type="button" data-v="${v}" class="${alarmCfg.sound === v ? 'sel' : ''}">${l}</button>`).join('')}</div>
+      <div id="alShowBox" style="display:${alarmCfg.sound === 'show' ? 'block' : 'none'}"><select id="alShow" class="libx-search" style="margin-top:8px">${metas.filter(m => m.id !== 'wekker-show').map(m => `<option value="${m.id}" ${m.id === alarmCfg.showId ? 'selected' : ''}>${escH((m.artist ? m.artist + ' - ' : '') + (m.title || 'show'))}</option>`).join('')}</select></div>
+      <div id="alOwnBox" style="display:${alarmCfg.sound === 'eigen' ? 'block' : 'none'};margin-top:8px"><input type="file" id="alOwn" accept="audio/*"></div>
+      <button type="button" class="libx-btn sm" id="alTry" style="margin-top:8px">▶ Laat horen</button>
+      <label class="libx-lbl">Sluimeren</label>
+      <div class="libx-seg" id="alSnooze">${[5, 9, 10, 15].map(m => `<button type="button" data-v="${m}" class="${alarmCfg.snooze === m ? 'sel' : ''}">${m} min</button>`).join('')}</div>
+      <label class="libx-lbl">Wifi (alleen om het juiste uur te kennen)</label>
+      <input id="alSsid" class="libx-search" placeholder="naam van je wifi" value="${escH(alarmCfg.ssid)}">
+      <input id="alPass" class="libx-search" type="password" placeholder="wachtwoord van je wifi" value="${escH(alarmCfg.pass)}" style="margin-top:6px">
+      <div class="libx-dim" style="margin-top:4px">Dit blijft op deze computer en in alarm.txt op je SD-kaart.</div>
+      <div id="alStatus" class="libx-dim" style="margin-top:10px;color:var(--amber)"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button type="button" class="libx-btn ghost" id="alClose">Sluiten</button>
+        <button type="button" class="libx-btn primary" id="alGo">💾 Zet op de SD-kaart</button></div></div>`;
+    document.body.appendChild(p);
+    const save = () => { const c = Object.assign({}, alarmCfg); delete c._file; localStorage.setItem(ALARM_KEY, JSON.stringify(c)); };
+    const segSel = (id, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; fn(b); save(); });
+    segSel('alDays', b => { const i = +b.dataset.i, d = alarmCfg.days.split(''); d[i] = d[i] === '1' ? '0' : '1'; alarmCfg.days = d.join(''); b.classList.toggle('sel', d[i] === '1'); });
+    const one = (id, key, conv) => segSel(id, b => { alarmCfg[key] = conv(b.dataset.v); $(id).querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); });
+    one('alOn', 'on', v => v === '1'); one('alLead', 'lead', Number); one('alSnooze', 'snooze', Number);
+    one('alSound', 'sound', v => { $('alShowBox').style.display = v === 'show' ? 'block' : 'none'; $('alOwnBox').style.display = v === 'eigen' ? 'block' : 'none'; return v; });
+    $('alTime').onchange = e => { alarmCfg.time = e.target.value || '06:30'; save(); };
+    $('alShow').onchange = e => { alarmCfg.showId = e.target.value; save(); };
+    if(!alarmCfg.showId && $('alShow').value) alarmCfg.showId = $('alShow').value;
+    $('alOwn').onchange = e => { alarmCfg._file = e.target.files[0]; };
+    $('alSsid').oninput = e => { alarmCfg.ssid = e.target.value.trim(); save(); };
+    $('alPass').oninput = e => { alarmCfg.pass = e.target.value; save(); };
+    let tryAudio = null;
+    $('alTry').onclick = async () => { try{ if(tryAudio){ tryAudio.pause(); tryAudio = null; $('alTry').textContent = '▶ Laat horen'; return; }
+      $('alTry').textContent = '…'; const f = await alarmSoundFile(); tryAudio = new Audio(URL.createObjectURL(f)); tryAudio.play(); $('alTry').textContent = '■ Stop'; }
+      catch(err){ $('alStatus').textContent = '⚠ ' + err.message; $('alTry').textContent = '▶ Laat horen'; } };
+    $('alClose').onclick = () => { if(tryAudio) tryAudio.pause(); p.remove(); };
+    $('alGo').onclick = () => { if(tryAudio) tryAudio.pause(); exportAlarm(); };
+  }
+  $('alarmBtn').addEventListener('click', openAlarm);
   window.__vrShowChanged = () => { if(vrLink.conns.length) vrSendShow(); };
   { const _lc = loadCartridge; loadCartridge = async function(c){ const r = await _lc(c); if(!lib.busy) window.__vrShowChanged(); return r; }; }
   $('vrImportBtn').addEventListener('click', () => $('vrImportFile').click());
