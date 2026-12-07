@@ -1847,6 +1847,7 @@ button:focus-visible,
     </div>
     <div class="new-cart-btn" id="newCartBtn" data-i18n="newCartridge">+ New Cartridge</div>
     <div class="new-cart-btn lib-open-btn" id="libOpenBtn">📚 Bibliotheek &amp; mappen</div>
+    <div class="new-cart-btn lib-open-btn" id="sdAllBtn" style="background:linear-gradient(130deg,#00b97a,#2fa8ff);color:#fff;font-weight:800" title="Zet alle shows uit je bibliotheek in één keer op de SD-kaart (kies in Chrome/Edge de SD-kaart zelf)">💾 Alles naar SD-kaart</div>
     <div class="new-cart-btn lib-open-btn" id="alarmBtn" title="Laat de player je 's ochtends wekken met licht en geluid">⏰ Wekker</div>
     <div class="new-cart-btn lib-open-btn vr-link" id="vrLinkBtn" title="Verbind met je Quest: de show gaat er vanzelf naartoe, en wat je in VR aanraakt komt hier meteen terug">🥽 Verbind met Quest</div>
     <div class="new-cart-btn lib-open-btn" id="vrExportBtn" style="display:none" title="Bewaar deze show (met muziek) als .rigvr-bestand voor de VR-versie op je Quest">🥽 Naar VR (bestand)</div>
@@ -6286,6 +6287,7 @@ button:focus-visible,
     lines.push('CHANNELS,' + sc.map);
     lines.push('MIX,' + sc.mix);
     lines.push('ACCENT,' + accentHex.replace('#', '').toUpperCase());
+    if(currentCartridge.folder) lines.push('FOLDER,' + asciiOnly(String(currentCartridge.folder).split('/')[0]).slice(0, 22));
     songs.forEach((s, i) => lines.push('SONG,' + (i + 1) + ',' + asciiOnly(s.name || ('Song ' + (i + 1)))));
     const ms = x => Math.max(0, Math.round(Number(x) * 1000));
     const cues = (currentCartridge.cues || []).slice().sort((a, b) => a.start - b.start);
@@ -6792,9 +6794,19 @@ button:focus-visible,
     }
   }
   $('libOpenBtn').addEventListener('click', openLibrary);
+  $('sdAllBtn').addEventListener('click', async () => {
+    try{
+      if((currentCartridge.cues || []).length || (currentCartridge.songs || []).length){ currentCartridge.title = titleIn.value; currentCartridge.artist = artistIn.value; await saveCartridgeToStorage(currentCartridge); }
+      await openLibrary(); lib.folder = '*'; lib.q = ''; await libReload();
+      const metas = lib.metas.slice();
+      if(!metas.length){ toast('Je bibliotheek is nog leeg — maak eerst een show of zet er liedjes in via 📚', 6000); return; }
+      toast('Kies nu de SD-kaart zelf (de bovenste map). De shows komen in de map shows/ — de player leest de mappen als groepen.', 7000);
+      await libBatchExport(metas);
+    }catch(err){ console.error(err); toast('Lukt niet: ' + (err && err.message || err), 6000); }
+  });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-06 · v57';
+  const EDITOR_VERSION = '2026-12-07 · v58';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
