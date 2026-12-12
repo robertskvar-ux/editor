@@ -3161,7 +3161,12 @@ button:focus-visible,
     ['wipein','Opbouwen (één voor één aan)'], ['wipeout','Wegvegen (één voor één uit)'],
     ['wipeinout','Opbouwen en weer wegvegen'], ['center','Groeien vanuit het midden'],
     ['chase','Lopend licht over je tekening'], ['twinkle','Fonkelen'],
-    ['flicker','Flikkeren (vuur)'], ['hue','Kleuren laten draaien']
+    ['flicker','Flikkeren (vuur)'], ['hue','Kleuren laten draaien'],
+    ['scanner','Scanner (zachte lichtbal heen en weer)'], ['ripple','Rimpels vanuit het midden'], ['heartbeat','Hartslag'],
+    ['meteor','Meteoor met staart'], ['rain','Regendruppels'], ['breathewave','Ademgolf over de strip'],
+    ['converge','Van de randen naar het midden'], ['explode','Ontploffing (ring naar buiten)'], ['flowhue','Kleuren laten vloeien'],
+    ['glitter','Glitter'], ['dualscan','Dubbele scanner (kruisen)'], ['glide','Zweven (traag schuiven + ademen)'],
+    ['swell','Aanzwellen en wegebben'], ['zoom','In- en uitzoomen']
   ];
   const PAINT_ANIM_IDS = PAINT_ANIMS.map(a => a[0]);
   const PAINT_ACTIONS = [
@@ -3231,32 +3236,52 @@ button:focus-visible,
     if(cue.fadeIn > 0) master *= Math.min(1, t / cue.fadeIn);
     if(cue.fadeOut > 0) master *= Math.max(0, Math.min(1, (cue.dur - t) / cue.fadeOut));
     const pr = cue.dur > 0 ? clamp01(t / cue.dur) : 1;
-    const a = cue.anim, dir = cue.reverse ? -1 : 1;
-    let shift = 0;
-    if(a === 'move') shift = Math.floor(t * (1 + 29 * sp)) * dir;
-    else if(a === 'bounce'){ const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1); shift = Math.floor((tri - 0.5) * N * 0.5 + 0.5) * dir; }
+    const a = cue.anim, dir = cue.reverse ? -1 : 1, H = (N - 1) / 2;
+    // VLOEIEND: alles schuift nu ook tussen twee lichtjes in (zacht overvloeien), niet meer met sprongetjes
+    let shift = 0, scale = 1;
+    if(a === 'move') shift = t * (1 + 29 * sp) * dir;
+    else if(a === 'glide') shift = t * (0.5 + 10 * sp) * dir;
+    else if(a === 'bounce'){ const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1); shift = (0.5 - 0.5 * Math.cos(Math.PI * tri) - 0.5) * N * 0.5 * dir; }
+    else if(a === 'zoom') scale = 0.25 + 0.75 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph * 0.5));
     let gl = 1;
     if(a === 'breathe') gl = 0.5 - 0.5 * Math.cos(2 * Math.PI * ph);
+    else if(a === 'glide') gl = 0.35 + 0.65 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph));
     else if(a === 'blink') gl = frac(ph * 2) < 0.5 ? 1 : 0;
     else if(a === 'strobe') gl = frac(t * (2 + 18 * sp)) < 0.5 ? 1 : 0;
+    else if(a === 'heartbeat'){ const p = frac(ph * 0.7); gl = Math.max(0.12, Math.min(1, Math.exp(-Math.pow((p - 0.1) / 0.06, 2)) + 0.7 * Math.exp(-Math.pow((p - 0.32) / 0.06, 2)))); }
+    else if(a === 'swell') gl = Math.sin(Math.PI * pr);
     const fstep = Math.floor(t * (4 + 20 * sp));
     const hueOff = a === 'hue' ? frac(ph * 0.5) : 0;
+    const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1), sc1 = (0.5 - 0.5 * Math.cos(Math.PI * tri)) * (N - 1);
+    const px = i => hexToRgb(cue.pix[Math.min(P - 1, Math.floor(i * P / N))]);
     for(let j = 0; j < N; j++){
-      const s = ((j - shift) % N + N) % N;
-      const src = Math.min(P - 1, Math.floor(s * P / N));
-      let c = hexToRgb(cue.pix[src]);
-      if(!c[0] && !c[1] && !c[2]) continue;
+      let pos = a === 'zoom' ? H + (j - H) / scale : j - shift;
+      if(a === 'zoom' && (pos < -0.5 || pos > N - 0.5)) continue;
+      pos = ((pos % N) + N) % N;
+      const i0 = Math.floor(pos), f = pos - i0, c0 = px(i0), c1 = px((i0 + 1) % N);
+      let c = [c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f];
+      if(c[0] < 0.5 && c[1] < 0.5 && c[2] < 0.5) continue;
       const x = cue.reverse ? N - 1 - j : j;
       let lvl = gl;
       switch(a){
         case 'wipein': lvl = clamp01(pr * N - x); break;
         case 'wipeout': lvl = clamp01(x + 1 - pr * N); break;
         case 'wipeinout': lvl = pr < 0.5 ? clamp01(pr * 2 * N - x) : clamp01(x + 1 - (pr - 0.5) * 2 * N); break;
-        case 'center': { const d = Math.abs(j - (N - 1) / 2) / (N / 2); lvl = clamp01((pr * 1.04 - d) * N / 2); break; }
+        case 'center': { const d = Math.abs(j - H) / (N / 2); lvl = clamp01((pr * 1.04 - d) * N / 2); break; }
         case 'chase': lvl = Math.max(0, 1 - frac(ph - x / N) / 0.25); break;
         case 'twinkle': lvl = 0.15 + 0.85 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph * 2 + ledHash(j))), 4); break;
         case 'flicker': lvl = 0.45 + 0.55 * ledHash((j * 131 + fstep * 7919) >>> 0); break;
         case 'hue': { const hsv = rgbToHsv(c[0], c[1], c[2]); c = hsvToRgb(hsv[0] + hueOff, hsv[1], hsv[2]); break; }
+        case 'flowhue': { const hsv = rgbToHsv(c[0], c[1], c[2]); c = hsvToRgb(hsv[0] + 0.25 * Math.sin(2 * Math.PI * (ph * 0.5 + x / N)), hsv[1], hsv[2]); break; }
+        case 'scanner': { const d = x - sc1; lvl = Math.max(0.06, Math.exp(-d * d / 10)); break; }
+        case 'dualscan': { const d1 = j - sc1, d2 = j - (N - 1 - sc1); lvl = Math.max(0.06, Math.exp(-d1 * d1 / 8), Math.exp(-d2 * d2 / 8)); break; }
+        case 'ripple': { const d = Math.abs(j - H) / (N / 2); lvl = 0.08 + 0.92 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (d * 2 - ph * 2)), 2); break; }
+        case 'explode': { const p = frac(ph * 0.6), d = Math.abs(j - H) / (N / 2), q = (d - p) / 0.14; lvl = Math.exp(-q * q) * (1 - 0.6 * p) + (d < p ? 0.12 * (1 - p) : 0); break; }
+        case 'breathewave': lvl = 0.12 + 0.88 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph - x / N)), 2); break;
+        case 'meteor': { const hd = frac(ph * 0.6) * (N + 14) - 7, b = hd - x; lvl = b < -1 ? 0 : (b < 0 ? 1 + b : Math.exp(-b / 4)); break; }
+        case 'rain': { lvl = 0; for(let k = 0; k < 4; k++){ const hd = frac(ph * 0.5 + k * 0.27 + 0.13 * k * k) * (N + 8) - 4, b = hd - x; lvl = Math.max(lvl, b < -1 ? 0 : (b < 0 ? 1 + b : Math.exp(-b / 2.2))); } break; }
+        case 'converge': { const d = Math.min(j, N - 1 - j); lvl = clamp01(pr * 1.04 * (N / 2) - d); break; }
+        case 'glitter': lvl = 0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph * 4 + ledHash(j * 3 + 1))), 10); break;
       }
       const m = lvl * master, o = j * 3;
       buf[o] += c[0] * m; buf[o + 1] += c[1] * m; buf[o + 2] += c[2] * m;
@@ -4632,7 +4657,8 @@ button:focus-visible,
     const LEAD_ON = o.lead && an.lead && an.lead.share > 0.02;
     const L = o.L, SENS = o.sens, HEAT = HEAT_SCALES[o.heat % HEAT_SCALES.length], byForce = o.colorMode === 'kracht', byMusic = o.colorMode === 'muziek';
     // minder wit: binnen AUTO mengt "lichter maken" veel minder wit bij (flitsen blijven gekleurd)
-    const lighten = (c, f) => mixHex(c, '#FFFFFF', byMusic ? f * 0.3 : f * 0.7);
+    // NOOIT WIT: "lichter" = voller en feller in dezelfde kleur, nooit wit erbij mengen
+    const lighten = (c, f) => { const x = hexToRgb(c), v = rgbToHsv(x[0], x[1], x[2]); if(v[2] < 0.06) return c; const o = hsvToRgb(v[0], Math.max(0.9, v[1]), Math.min(1, v[2] + f)); return rgbToHex(o[0], o[1], o[2]); };
     const trim = sc.trimOffset || 0, tl0 = sc.start, tl1 = sc.start + sc.dur;
     const b = an.beatLen, beats = an.beats, bars = an.bars;
     const ev = [];
@@ -4759,25 +4785,36 @@ button:focus-visible,
         (C, x) => ({pattern:'pulse', stops: G([C[0], C[1]]), speed: spFor(1 / (4 * x.b))}),
         (C, x) => ({pattern:'paint', anim:'breathe', pix: pixBlocks([C[0], C[1]], 5), speed: spFor(1 / (4 * x.b))}),
         (C, x) => ({pattern:'wave', stops: G([C[0], C[1], C[2]]), speed: spFor(1 / (4 * x.b))}),
-        (C, x) => ({pattern:'paint', anim:'breathe', pix: pixRadial(C[1], C[0]), speed: spFor(1 / (4 * x.b))})
+        (C, x) => ({pattern:'paint', anim:'breathe', pix: pixRadial(C[1], C[0]), speed: spFor(1 / (4 * x.b))}),
+        (C, x) => ({pattern:'paint', anim:'breathewave', pix: pixGrad([C[0], C[1], C[2]]), speed: spFor(1 / (4 * x.b))}),
+        (C, x) => ({pattern:'paint', anim:'heartbeat', pix: pixRadial(C[1], C[0]), speed: spFor(1 / (2 * x.b * 0.7))}),
+        (C, x) => ({pattern:'paint', anim:'ripple', pix: pixRadial(C[0], C[2]), speed: spFor(1 / (8 * x.b))})
       ],
       groovy: [
         (C, x) => ({pattern:'scroll', stops: G([C[0], C[1], C[0]]), speed: spFor(x.busy / (4 * x.b))}),
         (C, x) => ({pattern:'chase', stops: G([C[0], C[1]]), speed: spFor(1 / (2 * x.b))}),
         (C, x) => ({pattern:'paint', anim:'move', pix: pixBlocks([C[0], C[1], C[2]], 4), speed: lpsSp(4 / x.b)}),
         (C, x) => ({pattern:'wave', stops: G([C[0], C[2], C[1]]), speed: spFor(1 / (2 * x.b))}),
-        (C, x) => ({pattern:'paint', anim:'move', pix: pixComet(C[1], 18).map(c => c === PAINT_OFF ? darken(C[0], 0.6) : c), speed: lpsSp(N / (4 * x.b))})
+        (C, x) => ({pattern:'paint', anim:'move', pix: pixComet(C[1], 18).map(c => c === PAINT_OFF ? darken(C[0], 0.6) : c), speed: lpsSp(N / (4 * x.b))}),
+        (C, x) => ({pattern:'paint', anim:'scanner', pix: pixGrad([C[0], C[1]]), speed: spFor(1 / (4 * x.b))}),
+        (C, x) => ({pattern:'paint', anim:'dualscan', pix: pixGrad([C[0], C[2], C[0]]), speed: spFor(1 / (4 * x.b))}),
+        (C, x) => ({pattern:'paint', anim:'glide', pix: pixBlocks([C[0], C[1], C[2]], 6), speed: spFor(1 / (4 * x.b))}),
+        (C, x) => ({pattern:'paint', anim:'flowhue', pix: pixGrad([C[0], C[1], C[2]]), speed: spFor(1 / (8 * x.b))})
       ],
       glinsterend: [
         (C, x) => ({pattern:'wave', stops: G([lighten(C[0], 0.15), C[1], C[2]]), speed: spFor(1 / (2 * x.b))}),
         (C, x) => ({pattern:'sparkle', stops: G([lighten(C[0], 0.3), C[1], C[2]]), speed: 35}),
         (C, x) => ({pattern:'paint', anim:'twinkle', pix: pixBlocks([lighten(C[0], 0.2), C[1], C[2]], 2), speed: 40}),
-        (C, x) => ({pattern:'scroll', stops: G([lighten(C[1], 0.2), C[2], C[0]]), speed: spFor(1 / (4 * x.b))})
+        (C, x) => ({pattern:'scroll', stops: G([lighten(C[1], 0.2), C[2], C[0]]), speed: spFor(1 / (4 * x.b))}),
+        (C, x) => ({pattern:'paint', anim:'glitter', pix: pixGrad([C[0], C[1], C[2]]), speed: 30}),
+        (C, x) => ({pattern:'paint', anim:'rain', pix: pixGrad([C[1], C[0], C[2]]), speed: spFor(1 / (4 * x.b))})
       ],
       spanning: [
         (C, x) => ({pattern:'chase', stops: G([lighten(C[0], 0.3 * x.q), C[1]]), speed: Math.round(25 + 70 * x.q)}),
         (C, x) => ({pattern:'paint', anim:'move', pix: pixComet(lighten(C[0], 0.3 * x.q), 12), speed: lpsSp((6 + 40 * x.q) / (4 * x.b))}),
-        (C, x) => ({pattern:'scroll', stops: G([C[0], lighten(C[1], 0.3 * x.q), C[0]]), speed: spFor((0.5 + 4 * x.q) / (4 * x.b))})
+        (C, x) => ({pattern:'scroll', stops: G([C[0], lighten(C[1], 0.3 * x.q), C[0]]), speed: spFor((0.5 + 4 * x.q) / (4 * x.b))}),
+        (C, x) => ({pattern:'paint', anim:'meteor', pix: pixGrad([C[0], C[1]]), speed: spFor((0.5 + 3 * x.q) / (4 * x.b))}),
+        (C, x) => ({pattern:'paint', anim:'zoom', pix: pixBlocks([C[0], C[1]], 4), speed: spFor((0.5 + 2 * x.q) / (4 * x.b))})
       ],
       // stuwend: de achtergrond POMPT op de beat (donker op de kick, dan zwelt hij aan), met wisselende vormen
       stuwend: [
@@ -4895,12 +4932,20 @@ button:focus-visible,
         vierVlakken: (s, d, C) => [[0, 25], [25, 50], [50, 75], [75, 100]].forEach(([a, z], j) => add(88, 'led-fx', s + d * j * 0.15, d * 0.5,
                      {pattern:'solid', stops: S1(j % 2 ? C[2] : C[0]), bright: 90, zoneFrom: a, zoneTo: z, fadeIn: 0.005, fadeOut: d * 0.4, _grp: 'vv' + k + ':' + s})),
         randFlikker: (s, d, C) => add(84, 'led-fx', s, d, {pattern:'paint', anim:'flicker', pix: pixEdges(C[0], 14), speed: 95, bright: 85, fadeOut: d * 0.5}),
+        scanner:    (s, d, C) => add(88, 'led-fx', s, d, {pattern:'paint', anim:'scanner', pix: pixGrad([C[0], C[2]]), speed: spFor(1 / Math.max(0.3, d * 0.5)), bright: 85, fadeOut: d * 0.4}),
+        rimpel:     (s, d, C) => add(88, 'led-fx', s, d, {pattern:'paint', anim:'ripple', pix: pixRadial(C[0], C[2]), speed: spFor(1 / Math.max(0.3, d * 0.5)), bright: 80, fadeOut: d * 0.5}),
+        ontploffing:(s, d, C) => add(92, 'led-fx', s, d, {pattern:'paint', anim:'explode', pix: pixRadial(C[2], C[0]), speed: spFor(1 / (0.6 * Math.max(0.3, d))), bright: 95, fadeOut: d * 0.3}),
+        meteoor:    (s, d, C) => add(88, 'led-fx', s, d, {pattern:'paint', anim:'meteor', pix: pixGrad([C[0], C[2]]), speed: spFor(1 / (0.6 * Math.max(0.3, d))), bright: 90, reverse: k % 2 === 1}),
+        samenkomen: (s, d, C) => add(90, 'led-fx', s, d, {pattern:'paint', anim:'converge', pix: pixRadial(C[2], C[0]), bright: 85, fadeOut: d * 0.3}),
+        regen:      (s, d, C) => add(84, 'led-fx', s, d, {pattern:'paint', anim:'rain', pix: pixGrad([C[0], C[2], C[0]]), speed: 75, bright: 80, fadeIn: d * 0.2, fadeOut: d * 0.5}),
+        inzoomen:   (s, d, C) => add(88, 'led-fx', s, d, {pattern:'paint', anim:'zoom', pix: pixBlocks([C[0], C[2]], 4), speed: spFor(1 / Math.max(0.3, d)), bright: 85, fadeOut: d * 0.4}),
+        zwellen:    (s, d, C) => add(86, 'led-fx', s, d, {pattern:'paint', anim:'swell', pix: pixGrad([C[2], C[0], C[2]]), bright: 90}),
         derdesTellen: (s, d, C) => [[0, 33], [33, 67], [67, 100]].forEach(([a, z], j) => add(88, 'led-fx', s + d * j * 0.25, d * (1 - j * 0.25),
                      {pattern:'solid', stops: S1(C[j === 1 ? 2 : 0]), bright: 85, zoneFrom: a, zoneTo: z, fadeIn: 0.005, fadeOut: d * 0.3, _grp: 'dt' + k + ':' + s}))
       };
-      const TR_UP = ['gordijn', 'flitsdonker', 'botsing', 'vonken', 'golf', 'stapelen', 'strepenIn', 'dubbelScan', 'vierVlakken', 'derdesTellen'],
-            TR_DOWN = ['wegvegen', 'scheur', 'kleurdraai', 'golf', 'stippenRegen', 'zaagGolf', 'kleurVeeg'],
-            TR_SAME = ['veeg', 'blokjes', 'komeet', 'kleurdraai', 'botsing', 'vonken', 'scheur', 'helftWissel', 'stuiterIn', 'randFlikker', 'stippenRegen', 'kleurVeeg', 'zaagGolf'];
+      const TR_UP = ['gordijn', 'flitsdonker', 'botsing', 'vonken', 'golf', 'stapelen', 'strepenIn', 'dubbelScan', 'vierVlakken', 'derdesTellen', 'ontploffing', 'samenkomen', 'zwellen', 'inzoomen'],
+            TR_DOWN = ['wegvegen', 'scheur', 'kleurdraai', 'golf', 'stippenRegen', 'zaagGolf', 'kleurVeeg', 'regen', 'rimpel', 'zwellen'],
+            TR_SAME = ['veeg', 'blokjes', 'komeet', 'kleurdraai', 'botsing', 'vonken', 'scheur', 'helftWissel', 'stuiterIn', 'randFlikker', 'stippenRegen', 'kleurVeeg', 'zaagGolf', 'scanner', 'meteoor', 'rimpel', 'inzoomen'];
       const pickTr = list => list[(k * 7 + cid * 3) % list.length];
       if(byMusic && prev){
         const P = prevC || Cs, d = Math.min(barT(sec.bar0 + 1) - t0, 4 * b);
@@ -4988,7 +5033,20 @@ button:focus-visible,
         stackFlash:   (c, c2) => [[0, 33], [33, 67], [67, 100]].map(([a, z], j) => ({pattern:'solid', stops: S1(j === 1 ? c2 : c), zoneFrom: a, zoneTo: z, fadeIn: 0.005, _t: [j * 0.22, 0.5]})),
         scanBack:     (c) => [{pattern:'chase', stops: G([c, BLACK]), speed: 100, _t: [0, 0.5]}, {pattern:'chase', stops: G([c, BLACK]), speed: 100, reverse: true, _t: [0.5, 0.5]}],
         tripleZip:    (c, c2) => [0, 1, 2].map(j => ({pattern:'chase', stops: G([j === 1 ? c2 : c, BLACK]), speed: 100, reverse: j === 1, _t: [j * 0.3, 0.4]})),
-        pulseRings:   (c, c2) => [0, 1].map(j => ({pattern:'paint', anim:'center', pix: pixRadial(j ? c2 : c, PAINT_OFF), _t: [j * 0.45, 0.55]}))
+        pulseRings:   (c, c2) => [0, 1].map(j => ({pattern:'paint', anim:'center', pix: pixRadial(j ? c2 : c, PAINT_OFF), _t: [j * 0.45, 0.55]})),
+        // nieuwe, vloeiende animaties
+        scanHit:      (c, c2, l) => [{pattern:'paint', anim:'scanner', pix: pixGrad([c, c2]), speed: spFor(1 / Math.max(0.15, l))}],
+        dualScanHit:  (c, c2, l) => [{pattern:'paint', anim:'dualscan', pix: pixGrad([c, c2, c]), speed: spFor(1 / Math.max(0.15, l))}],
+        rippleHit:    (c, c2) => [{pattern:'paint', anim:'ripple', pix: pixRadial(c, c2), speed: 70}],
+        explodeHit:   (c, c2, l) => [{pattern:'paint', anim:'explode', pix: pixRadial(c2, c), speed: spFor(1 / (0.6 * Math.max(0.15, l)))}],
+        meteorHit:    (c, c2, l, n) => [{pattern:'paint', anim:'meteor', pix: pixGrad([c, c2]), speed: spFor(1 / (0.6 * Math.max(0.15, l))), reverse: n % 2 === 1}],
+        rainHit:      (c, c2) => [{pattern:'paint', anim:'rain', pix: pixGrad([c, c2, c]), speed: 80}],
+        convergeHit:  (c, c2) => [{pattern:'paint', anim:'converge', pix: pixRadial(c2, c)}],
+        glitterHit:   (c, c2) => [{pattern:'paint', anim:'glitter', pix: pixBlocks([c, c2], 3), speed: 70}],
+        zoomHit:      (c, c2) => [{pattern:'paint', anim:'zoom', pix: pixStripes(c, 3).map(x => x === PAINT_OFF ? darken(c2, 0.7) : x), speed: 90}],
+        swellHit:     (c, c2) => [{pattern:'paint', anim:'swell', pix: pixGrad([c, c2, c])}],
+        heartHit:     (c, c2) => [{pattern:'paint', anim:'heartbeat', pix: pixRadial(c, darken(c2, 0.5)), speed: 85}],
+        glideComet:   (c, c2, l, n) => [{pattern:'paint', anim:'move', pix: pixTwinComet(c, 12), speed: 100, reverse: n % 2 === 0}]
       };
       const snareHitFixed = (pri, ts, len, col, bright) => {
         const g = GRP(), st = G([col, darken(col, 0.7)]);
@@ -5105,7 +5163,7 @@ button:focus-visible,
         if(kk > KTHR && !(sec.type === 'calm' && kk < 0.5)){
           // DOEM: een harde kick = de HELE strip flitst fel op (bijna wit, met een tint van dit stuk) en dooft snel uit
           if(drumPart && kk > [0.85, 0.8, 0.72][SENS] && (dn || kk > 0.92)){   // alleen de echt harde klappen
-            const fc = mixHex(wheelAt(ts), '#FFFFFF', 0.6);   // DOEM = superfel over de hele strip (bijna wit, met een tintje)
+            const fc = wheelAt(ts);   // DOEM = superfel over de hele strip, in een volle kleur (nooit wit)
             add(80 + 15 * kk, 'led-hits', ts, next * 0.7, {pattern:'solid', stops: S1(fc), bright: 100, fadeIn: 0.005, fadeOut: next * 0.65});
             lastHit = beats[i]; n++; return;
           }
@@ -5409,7 +5467,7 @@ button:focus-visible,
         // de drop begint met een EXPLOSIE: alles wit-fel, dan een gordijn van kleur dat openscheurt
         if(sec.type === 'drop'){
           const bl = an.beatLen, C = coloursFor(sec, sec.level, 0, sec.t0);
-          const ex = mkLed('led-fx', a - HIT_LEAD, bl * 1.5, {pattern:'solid', stops: S1('#FFFFFF'), bright: 100, fadeIn: 0.005, fadeOut: bl * 1.3});
+          const ex = mkLed('led-fx', a - HIT_LEAD, bl * 1.5, {pattern:'solid', stops: S1(C[0]), bright: 100, fadeIn: 0.005, fadeOut: bl * 1.3});
           const op = mkLed('led-fx', a + bl * 0.5, bl * 3, {pattern:'paint', anim:'center', pix: pixRadial(mixHex(C[0], '#FFFFFF', 0.3), C[0]), bright: 100, fadeOut: bl * 1.5});
           ex.auto = op.auto = true; chosen.push(ex, op);
           if(!o.safe && L > 0){
@@ -5421,7 +5479,98 @@ button:focus-visible,
     }
     if(byMusic) leadOwnsItsPlace(chosen);
     noRepeat(chosen, byMusic, byMusic);
+    noWhite(chosen, t => { const c = hexToRgb(wheelAt(t - tl0 + trim)); return rgbToHsv(c[0], c[1], c[2])[0]; });
     return {cues: chosen, total: all.length, paints};
+  }
+
+  // NOOIT WIT: AUTO gebruikt alleen echte, volle kleuren. Ook geen bijna-wit, geen pastel,
+  // en geen wit dat ontstaat doordat twee lichten op dezelfde plek over elkaar vallen.
+  const NW_MIN_SAT = 0.85;
+  function nwHex(hex, fbHue){
+    if(!HEX6.test(hex || '')) return hex;
+    const c = hexToRgb(hex), hsv = rgbToHsv(c[0], c[1], c[2]);
+    if(hsv[2] < 0.06) return hex;                                   // (bijna) zwart = uit, mag blijven
+    if(hsv[1] >= NW_MIN_SAT) return hex;
+    const hue = hsv[1] < 0.12 ? fbHue : hsv[0];                     // wit/grijs heeft geen eigen kleur: neem die van het moment
+    const o = hsvToRgb(hue, Math.max(NW_MIN_SAT, Math.min(1, hsv[1] + 0.5)), Math.max(hsv[2], 0.5));
+    return rgbToHex(o[0], o[1], o[2]);
+  }
+  const nwHueOf = hex => { const c = hexToRgb(hex); return rgbToHsv(c[0], c[1], c[2]); };
+  const nwHueDist = (a, b) => { const d = Math.abs(a - b) % 1; return Math.min(d, 1 - d); };
+  function nwRecolour(c, hue, spread){
+    // geeft alle kleuren van een blok dezelfde kleurfamilie (licht + licht van dezelfde familie = nooit wit)
+    const fix = (hex, i) => { if(!HEX6.test(hex || '')) return hex; const v = nwHueOf(hex); if(v[2] < 0.06) return hex;
+      const o = hsvToRgb(hue + (spread || 0) * ((i % 3) - 1), 1, Math.max(0.5, v[2])); return rgbToHex(o[0], o[1], o[2]); };
+    if(c.pattern === 'paint' && Array.isArray(c.pix)) c.pix = c.pix.map((x, i) => x === PAINT_OFF ? x : fix(x, i));
+    else if(Array.isArray(c.stops)) c.stops = c.stops.map((s, i) => ({p: s.p, c: fix(s.c, i)}));
+    if(c.pattern === 'rainbow'){ c.pattern = 'gradient'; c.stops = [0, 0.5, 1].map((p, i) => { const o = hsvToRgb(hue + 0.06 * (i - 1), 1, 1); return {p, c: rgbToHex(o[0], o[1], o[2])}; }); }
+    normalizeLed(c);
+  }
+  function noWhite(cues, hueAt){
+    // 1. elke kleur zelf: vol en verzadigd
+    cues.forEach(c => {
+      const fb = hueAt(c.start);
+      if(c.pattern === 'paint' && Array.isArray(c.pix)) c.pix = c.pix.map(x => x === PAINT_OFF ? x : nwHex(x, fb));
+      if(Array.isArray(c.stops)){
+        let st = c.stops.map(s => ({p: s.p, c: nwHex(s.c, fb)}));
+        // een verloop tussen twee tegenovergestelde kleuren gaat door grijs/wit: zet er een volle tussenkleur in
+        for(let pass = 0; pass < 3 && st.length < 6; pass++){
+          const out = [st[0]];
+          for(let i = 1; i < st.length; i++){
+            const a = nwHueOf(st[i - 1].c), b = nwHueOf(st[i].c);
+            if(a[2] > 0.06 && b[2] > 0.06 && nwHueDist(a[0], b[0]) > 0.2 && out.length + (st.length - i) < 6){
+              let d = b[0] - a[0]; if(d > 0.5) d -= 1; if(d < -0.5) d += 1;
+              const o = hsvToRgb(a[0] + d / 2, 1, Math.max(a[2], b[2]));
+              out.push({p: (st[i - 1].p + st[i].p) / 2, c: rgbToHex(o[0], o[1], o[2])});
+            }
+            out.push(st[i]);
+          }
+          if(out.length === st.length) break;
+          st = out;
+        }
+        c.stops = st;
+      }
+      normalizeLed(c);
+    });
+    // 2. kijk naar wat de strip echt toont: waar lichten optellen tot (bijna) wit, krijgt het zwakkere licht
+    //    de kleurfamilie van het sterkste. Lukt dat niet, dan wordt het zwakkere licht gedimd.
+    if(!cues.length) return;
+    const N = 50, STEP = 0.025;
+    const isWhite = (buf, i) => { const r = Math.min(255, buf[i]), g = Math.min(255, buf[i + 1]), b = Math.min(255, buf[i + 2]);
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx > 70 && mn / mx > 0.33; };
+    for(let round = 0; round < 5; round++){
+      const list = cues.slice().sort((a, b) => a.start - b.start);
+      let t0 = list[0].start, t1 = 0; list.forEach(c => { t1 = Math.max(t1, c.start + c.dur); });
+      let fixes = 0, k = 0; const act = [];
+      for(let t = t0; t < t1; t += STEP){
+        while(k < list.length && list[k].start <= t){ act.push(list[k]); k++; }
+        for(let i = act.length - 1; i >= 0; i--) if(act[i].start + act[i].dur <= t) act.splice(i, 1);
+        if(!act.length) continue;
+        const buf = ledFrame(act, t, N), bad = [];
+        for(let p = 0; p < N; p++) if(isWhite(buf, p * 3)) bad.push(p);
+        if(!bad.length) continue;
+        const parts = act.map(c => { const b1 = ledFrame([c], t, N); let s = 0, r = 0, g = 0, bl = 0;
+          bad.forEach(p => { r += b1[p * 3]; g += b1[p * 3 + 1]; bl += b1[p * 3 + 2]; }); s = r + g + bl; return {c, s, r, g, b: bl}; })
+          .filter(x => x.s > 1).sort((a, b) => b.s - a.s);
+        if(!parts.length) continue;
+        const top = parts[0], topHsv = rgbToHsv(Math.min(255, top.r / bad.length), Math.min(255, top.g / bad.length), Math.min(255, top.b / bad.length));
+        if(parts.length === 1 || topHsv[1] < 0.5){
+          // één blok maakt zelf wit (bv. een verloop of fonkel): maak al zijn kleuren één familie
+          nwRecolour(top.c, top.c._nwHue !== undefined ? top.c._nwHue : hueAt(top.c.start), 0.05); top.c._nwHue = hueAt(top.c.start); fixes++;
+          if(parts.length === 1) continue;
+        }
+        const hue = topHsv[1] >= 0.5 ? topHsv[0] : hueAt(top.c.start);
+        for(let j = 1; j < parts.length; j++){
+          const x = parts[j];
+          if(x.s < top.s * 0.08) continue;
+          if(round < 3 && x.c._nwHue !== undefined && nwHueDist(x.c._nwHue, hue) > 0.08){ x.c.bright = Math.max(5, Math.round(x.c.bright * 0.55)); }   // al eens herkleurd: dimmen
+          else { nwRecolour(x.c, hue, 0.04); x.c._nwHue = hue; }
+          fixes++;
+        }
+      }
+      if(!fixes) break;
+    }
+    cues.forEach(c => { delete c._nwHue; });
   }
 
   // GEEN KLEUREN DOOR ELKAAR: waar de zang (blauw) brandt, komt geen ander licht op dezelfde plek.
@@ -6806,7 +6955,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-07 · v58';
+  const EDITOR_VERSION = '2026-12-12 · v59';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */

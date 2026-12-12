@@ -36,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie 2026-12-07 · v58</div>
+  <div class="ver">versie 2026-12-12 · v59</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -74,7 +74,12 @@
     ['wipein','Opbouwen (één voor één aan)'], ['wipeout','Wegvegen (één voor één uit)'],
     ['wipeinout','Opbouwen en weer wegvegen'], ['center','Groeien vanuit het midden'],
     ['chase','Lopend licht over je tekening'], ['twinkle','Fonkelen'],
-    ['flicker','Flikkeren (vuur)'], ['hue','Kleuren laten draaien']
+    ['flicker','Flikkeren (vuur)'], ['hue','Kleuren laten draaien'],
+    ['scanner','Scanner (zachte lichtbal heen en weer)'], ['ripple','Rimpels vanuit het midden'], ['heartbeat','Hartslag'],
+    ['meteor','Meteoor met staart'], ['rain','Regendruppels'], ['breathewave','Ademgolf over de strip'],
+    ['converge','Van de randen naar het midden'], ['explode','Ontploffing (ring naar buiten)'], ['flowhue','Kleuren laten vloeien'],
+    ['glitter','Glitter'], ['dualscan','Dubbele scanner (kruisen)'], ['glide','Zweven (traag schuiven + ademen)'],
+    ['swell','Aanzwellen en wegebben'], ['zoom','In- en uitzoomen']
   ];
   const PAINT_ANIM_IDS = PAINT_ANIMS.map(a => a[0]);
   const PAINT_ACTIONS = [
@@ -144,32 +149,52 @@
     if(cue.fadeIn > 0) master *= Math.min(1, t / cue.fadeIn);
     if(cue.fadeOut > 0) master *= Math.max(0, Math.min(1, (cue.dur - t) / cue.fadeOut));
     const pr = cue.dur > 0 ? clamp01(t / cue.dur) : 1;
-    const a = cue.anim, dir = cue.reverse ? -1 : 1;
-    let shift = 0;
-    if(a === 'move') shift = Math.floor(t * (1 + 29 * sp)) * dir;
-    else if(a === 'bounce'){ const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1); shift = Math.floor((tri - 0.5) * N * 0.5 + 0.5) * dir; }
+    const a = cue.anim, dir = cue.reverse ? -1 : 1, H = (N - 1) / 2;
+    // VLOEIEND: alles schuift nu ook tussen twee lichtjes in (zacht overvloeien), niet meer met sprongetjes
+    let shift = 0, scale = 1;
+    if(a === 'move') shift = t * (1 + 29 * sp) * dir;
+    else if(a === 'glide') shift = t * (0.5 + 10 * sp) * dir;
+    else if(a === 'bounce'){ const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1); shift = (0.5 - 0.5 * Math.cos(Math.PI * tri) - 0.5) * N * 0.5 * dir; }
+    else if(a === 'zoom') scale = 0.25 + 0.75 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph * 0.5));
     let gl = 1;
     if(a === 'breathe') gl = 0.5 - 0.5 * Math.cos(2 * Math.PI * ph);
+    else if(a === 'glide') gl = 0.35 + 0.65 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph));
     else if(a === 'blink') gl = frac(ph * 2) < 0.5 ? 1 : 0;
     else if(a === 'strobe') gl = frac(t * (2 + 18 * sp)) < 0.5 ? 1 : 0;
+    else if(a === 'heartbeat'){ const p = frac(ph * 0.7); gl = Math.max(0.12, Math.min(1, Math.exp(-Math.pow((p - 0.1) / 0.06, 2)) + 0.7 * Math.exp(-Math.pow((p - 0.32) / 0.06, 2)))); }
+    else if(a === 'swell') gl = Math.sin(Math.PI * pr);
     const fstep = Math.floor(t * (4 + 20 * sp));
     const hueOff = a === 'hue' ? frac(ph * 0.5) : 0;
+    const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1), sc1 = (0.5 - 0.5 * Math.cos(Math.PI * tri)) * (N - 1);
+    const px = i => hexToRgb(cue.pix[Math.min(P - 1, Math.floor(i * P / N))]);
     for(let j = 0; j < N; j++){
-      const s = ((j - shift) % N + N) % N;
-      const src = Math.min(P - 1, Math.floor(s * P / N));
-      let c = hexToRgb(cue.pix[src]);
-      if(!c[0] && !c[1] && !c[2]) continue;
+      let pos = a === 'zoom' ? H + (j - H) / scale : j - shift;
+      if(a === 'zoom' && (pos < -0.5 || pos > N - 0.5)) continue;
+      pos = ((pos % N) + N) % N;
+      const i0 = Math.floor(pos), f = pos - i0, c0 = px(i0), c1 = px((i0 + 1) % N);
+      let c = [c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f];
+      if(c[0] < 0.5 && c[1] < 0.5 && c[2] < 0.5) continue;
       const x = cue.reverse ? N - 1 - j : j;
       let lvl = gl;
       switch(a){
         case 'wipein': lvl = clamp01(pr * N - x); break;
         case 'wipeout': lvl = clamp01(x + 1 - pr * N); break;
         case 'wipeinout': lvl = pr < 0.5 ? clamp01(pr * 2 * N - x) : clamp01(x + 1 - (pr - 0.5) * 2 * N); break;
-        case 'center': { const d = Math.abs(j - (N - 1) / 2) / (N / 2); lvl = clamp01((pr * 1.04 - d) * N / 2); break; }
+        case 'center': { const d = Math.abs(j - H) / (N / 2); lvl = clamp01((pr * 1.04 - d) * N / 2); break; }
         case 'chase': lvl = Math.max(0, 1 - frac(ph - x / N) / 0.25); break;
         case 'twinkle': lvl = 0.15 + 0.85 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph * 2 + ledHash(j))), 4); break;
         case 'flicker': lvl = 0.45 + 0.55 * ledHash((j * 131 + fstep * 7919) >>> 0); break;
         case 'hue': { const hsv = rgbToHsv(c[0], c[1], c[2]); c = hsvToRgb(hsv[0] + hueOff, hsv[1], hsv[2]); break; }
+        case 'flowhue': { const hsv = rgbToHsv(c[0], c[1], c[2]); c = hsvToRgb(hsv[0] + 0.25 * Math.sin(2 * Math.PI * (ph * 0.5 + x / N)), hsv[1], hsv[2]); break; }
+        case 'scanner': { const d = x - sc1; lvl = Math.max(0.06, Math.exp(-d * d / 10)); break; }
+        case 'dualscan': { const d1 = j - sc1, d2 = j - (N - 1 - sc1); lvl = Math.max(0.06, Math.exp(-d1 * d1 / 8), Math.exp(-d2 * d2 / 8)); break; }
+        case 'ripple': { const d = Math.abs(j - H) / (N / 2); lvl = 0.08 + 0.92 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (d * 2 - ph * 2)), 2); break; }
+        case 'explode': { const p = frac(ph * 0.6), d = Math.abs(j - H) / (N / 2), q = (d - p) / 0.14; lvl = Math.exp(-q * q) * (1 - 0.6 * p) + (d < p ? 0.12 * (1 - p) : 0); break; }
+        case 'breathewave': lvl = 0.12 + 0.88 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph - x / N)), 2); break;
+        case 'meteor': { const hd = frac(ph * 0.6) * (N + 14) - 7, b = hd - x; lvl = b < -1 ? 0 : (b < 0 ? 1 + b : Math.exp(-b / 4)); break; }
+        case 'rain': { lvl = 0; for(let k = 0; k < 4; k++){ const hd = frac(ph * 0.5 + k * 0.27 + 0.13 * k * k) * (N + 8) - 4, b = hd - x; lvl = Math.max(lvl, b < -1 ? 0 : (b < 0 ? 1 + b : Math.exp(-b / 2.2))); } break; }
+        case 'converge': { const d = Math.min(j, N - 1 - j); lvl = clamp01(pr * 1.04 * (N / 2) - d); break; }
+        case 'glitter': lvl = 0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph * 4 + ledHash(j * 3 + 1))), 10); break;
       }
       const m = lvl * master, o = j * 3;
       buf[o] += c[0] * m; buf[o + 1] += c[1] * m; buf[o + 2] += c[2] * m;
