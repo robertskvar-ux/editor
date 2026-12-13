@@ -36,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie 2026-12-13 · v60</div>
+  <div class="ver">versie 2026-12-13 · v61</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -483,15 +483,15 @@ const FX = [['flits', '✦ Flits'], ['veeg', '⇆ Veeg'], ['vonken', '✧ Vonken
 // elke hand heeft zijn eigen kleuren; tik er meerdere aan voor een mix in één keer
 const handCols = load('handCols', {left: ['#FF0040'], right: ['#00C8FF']});
 let selColor = COLORS[0], selFx = 'flits', placing = false, placePts = [], lastTouch = 0, undo = [], hudText = '', hudUntil = 0;
-const pc = document.createElement('canvas'); pc.width = 768; pc.height = 760;
+const pc = document.createElement('canvas'); pc.width = 768; pc.height = 870;
 const ptex = new THREE.CanvasTexture(pc);
-const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.192, 0.19), new THREE.MeshBasicMaterial({map: ptex, transparent: true, depthTest: false}));
+const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.192, 0.2175), new THREE.MeshBasicMaterial({map: ptex, transparent: true, depthTest: false}));
 panel.renderOrder = 10; scene.add(panel);
 let buttons = [];
 function hud(t){ hudText = t; hudUntil = performance.now() + 3500; }
 function drawPanel(){
   const g = pc.getContext('2d'); buttons = [];
-  g.clearRect(0, 0, 768, 760); g.fillStyle = 'rgba(12,14,20,.94)'; g.beginPath(); g.roundRect(0, 0, 768, 760, 40); g.fill();
+  g.clearRect(0, 0, 768, 870); g.fillStyle = 'rgba(12,14,20,.94)'; g.beginPath(); g.roundRect(0, 0, 768, 870, 40); g.fill();
   const t = showTime(), end = showEnd(), mm = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   g.fillStyle = '#fff'; g.font = 'bold 38px system-ui'; g.fillText(mm(t) + ' / ' + mm(end), 30, 58);
   g.fillStyle = conn && conn.open ? '#5f5' : '#f86'; g.font = '28px system-ui'; g.fillText(conn && conn.open ? '● laptop' : '● los', 600, 56);
@@ -512,7 +512,8 @@ function drawPanel(){
   btn(30, 494, 150, 100, '↶', 'undo'); btn(192, 494, 172, 100, placing ? '✕ Stop' : '📍 Strip', 'place', placing);
   btn(376, 494, 84, 100, '▲', 'up'); btn(470, 494, 84, 100, '▼', 'down'); btn(564, 494, 174, 100, '🪄 Auto', 'auto', false, '#3a2a6a');
   btn(30, 612, 230, 96, '🎉 Feest', 'party', fx3.party); btn(272, 612, 230, 96, '💡 Lampen', 'lamps', fx3.lamps); btn(514, 612, 224, 96, '🌫️ Rook', 'fog', fx3.fog);
-  if(performance.now() < hudUntil){ g.fillStyle = 'rgba(255,178,62,.95)'; g.beginPath(); g.roundRect(30, 718, 708, 34, 12); g.fill(); g.fillStyle = '#111'; g.font = '24px system-ui'; g.fillText(hudText.slice(0, 52), 42, 743); }
+  btn(30, 720, 172, 96, '👁️ Echt', 'real', fx3.real); btn(212, 720, 172, 96, '🎤 Podium', 'stage', fx3.stage); btn(394, 720, 166, 96, '☄️ Gooi', 'tool:throw', tool === 'throw'); btn(570, 720, 168, 96, '✏️ Teken', 'tool:draw', tool === 'draw');
+  if(performance.now() < hudUntil){ g.fillStyle = 'rgba(255,178,62,.95)'; g.beginPath(); g.roundRect(30, 826, 708, 34, 12); g.fill(); g.fillStyle = '#111'; g.font = '24px system-ui'; g.fillText(hudText.slice(0, 52), 42, 851); }
   ptex.needsUpdate = true;
 }
 function panelAct(act){
@@ -532,13 +533,16 @@ function panelAct(act){
   else if(act === 'auto'){ autoWanted = true; autoStart = performance.now(); hud('Je kamer opzoeken…'); }
   else if(act === 'party'){ fx3.party = !fx3.party; buildFx3(); hud(fx3.party ? '🎉 Dansvloer + lasers aan' : 'Feest uit'); }
   else if(act === 'lamps'){ fx3.lamps = !fx3.lamps; buildFx3(); hud(fx3.lamps ? '💡 Extra lampen in je kamer' : 'Lampen uit'); }
+  else if(act === 'real'){ fx3.real = !fx3.real; store('fx3', fx3); hud(fx3.real ? '👁️ Je ziet je echte strip, met de effecten erbij' : 'Virtuele strip terug'); }
+  else if(act === 'stage'){ fx3.stage = !fx3.stage; buildFx3(); hud(fx3.stage ? '🎤 Concertpodium aan' : 'Podium weg'); }
+  else if(act.startsWith('tool:')){ const t2 = act.slice(5); tool = tool === t2 ? 'none' : t2; hud(tool === 'throw' ? '☄️ Druk, zwaai en laat los: gooi een lichtbal naar het plafond' : tool === 'draw' ? '✏️ Houd ingedrukt en teken in de lucht' : 'Gewoon aanraken'); }
   else if(act === 'fog'){ fx3.fog = !fx3.fog; buildFx3(); hud(fx3.fog ? '🌫️ Rook aan' : 'Rook uit'); }
   else if(act === 'up') nudgeHeight(0.05); else if(act === 'down') nudgeHeight(-0.05);
   else if(act === 'room'){ const order = ['ceiling', 'wall', 'L', 'custom']; room.route = order[(order.indexOf(room.route) + 1) % order.length]; store('room2', room); drawRoomBtns(); buildStrip(); hud({ceiling: 'Rondom plafond', wall: 'Eén muur', L: 'Twee muren', custom: 'Zelf aangeduid'}[room.route]); }
   drawPanel();
 }
 function panelHit(uv){
-  const x = uv.x * 768, y = (1 - uv.y) * 760;
+  const x = uv.x * 768, y = (1 - uv.y) * 870;
   for(const b of buttons) if(x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h){
     if(b.act === 'scrub'){ const t = (x - 30) / 708 * showEnd(); if(playing) play(t); else pauseT = t; }
     else panelAct(b.act);
@@ -681,7 +685,7 @@ const ctrls = [0, 1].map(i => {
   c.userData = {line, dot, handed: null};
   c.addEventListener('connected', e => { c.userData.handed = e.data.handedness; c.userData.gamepad = e.data.gamepad; c.userData.isHand = !!e.data.hand; });
   c.addEventListener('selectstart', () => { unlockAudio(); c.userData.down = true; select(c); });
-  c.addEventListener('selectend', () => { c.userData.down = false; });
+  c.addEventListener('selectend', () => { c.userData.down = false; if(c.userData.track) throwBall(c); if(c.userData.drawing) finishDraw(c); });
   scene.add(c);
   const grip = renderer.xr.getControllerGrip(i); grip.add(cf.createControllerModel(grip)); scene.add(grip); c.userData.grip = grip;
   const hand = renderer.xr.getHand(i); hand.add(hf.createHandModel(hand, 'mesh')); scene.add(hand); c.userData.hand = hand;
@@ -697,7 +701,43 @@ function select(c){
   aim(c);
   const hp = ray.intersectObject(panel)[0]; if(hp){ panelHit(hp.uv); return; }
   if(placing){ aim(c); const p = aimPoint(); if(p) addCorner(p); return; }
+  if(tool === 'throw'){ c.userData.track = []; return; }                    // gooien: we volgen je hand tot je loslaat
+  if(tool === 'draw'){ c.userData.drawing = true; drawPts = []; return; }
   const hl = nearestLedOnRay(); if(hl >= 0) touchLight(hl, c.userData.handed);
+}
+function nearestLedTo(p){ let best = 0, bd = 1e9; leds.forEach((m, i) => { const d = m.position.distanceTo(p); if(d < bd){ bd = d; best = i; } }); return best; }
+// ☄️ lichtbal: vliegt in de richting waarin je zwaaide; raakt hij het plafond (of na 2 s), dan ontploft hij op de strip
+function throwBall(c){
+  const tr = c.userData.track || []; c.userData.track = null;
+  if(tr.length < 3) return;
+  const a = tr[Math.max(0, tr.length - 5)], b = tr[tr.length - 1], dt = Math.max(0.016, (b.t - a.t) / 1000);
+  const v = b.p.clone().sub(a.p).multiplyScalar(1 / dt * 1.6); if(v.length() < 0.8) v.set(0, 3, -1);
+  const hd = c.userData.handed === 'left' ? 'left' : 'right', col = new THREE.Color(handCols[hd][0]);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: GLOW, color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true}));
+  s.scale.set(0.35, 0.35, 1); s.position.copy(b.p); scene.add(s);
+  balls.push({s, v, t0: performance.now(), hd});
+}
+function updateBalls(dt){
+  balls = balls.filter(bl => {
+    bl.v.y -= 2.0 * dt; bl.s.position.addScaledVector(bl.v, dt);
+    const age = (performance.now() - bl.t0) / 1000;
+    if(bl.s.position.y >= room.h - 0.15 || age > 2){
+      touchLight(nearestLedTo(bl.s.position), bl.hd);
+      bl.s.scale.set(1.2, 1.2, 1); setTimeout(() => scene.remove(bl.s), 120);
+      return false;
+    }
+    return true;
+  });
+}
+// ✏️ tekenen: wat je in de lucht tekent, loopt daarna als licht over de strip
+function finishDraw(c){
+  c.userData.drawing = false;
+  const idx = []; drawPts.forEach(p => { const i = nearestLedTo(p); if(idx[idx.length - 1] !== i) idx.push(i); });
+  drawPts = [];
+  if(idx.length < 2){ hud('Teken iets langer'); return; }
+  const hd = c.userData.handed === 'left' ? 'left' : 'right';
+  idx.slice(0, 40).forEach((i, k) => setTimeout(() => { lastTouchBy[hd] = 0; touchLight(i, hd); }, k * 90));
+  hud('✏️ Je tekening loopt over de strip');
 }
 // makkelijker mikken: het lichtje dat het dichtst bij je straal ligt (binnen 25 cm)
 function nearestLedOnRay(){ let best = -1, bd = 0.25; leds.forEach((m, i) => { const d = ray.ray.distanceToPoint(m.position); if(d < bd){ bd = d; best = i; } }); return best; }
@@ -780,7 +820,8 @@ $('goAR').onclick = () => startXR('immersive-ar');
 $('goVR').onclick = () => startXR('immersive-vr');
 
 /* ---------- FEEST: dansvloer + lasers, extra lampen, rook (alles kleurt mee met de strip) ---------- */
-const fx3 = load('fx3', {party: false, lamps: false, fog: false});
+const fx3 = load('fx3', {party: false, lamps: false, fog: false, real: false, stage: false});
+let tool = 'none', balls = [], drawPts = [];
 let fxGroup = new THREE.Group(); scene.add(fxGroup);
 let floorTiles = [], lasers = [], lamps = [], fogSprites = [];
 function buildFx3(){
@@ -811,6 +852,17 @@ function buildFx3(){
       spot.rotation.x = -Math.PI / 2; spot.position.set(x, 0.008, z); spot.userData.k = m.userData.k; fxGroup.add(spot); lamps.push(spot);
     });
   }
+  if(fx3.stage){                                                         // concertpodium tegen de voorste muur
+    const z = cz - d / 2 + 0.7, stage = new THREE.Mesh(new THREE.BoxGeometry(Math.min(3, w * 0.8), 0.25, 1.1), new THREE.MeshBasicMaterial({color: 0x15151f}));
+    stage.position.set(0, 0.125, z); fxGroup.add(stage);
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(Math.min(3.2, w * 0.85), 0.08, 0.08), new THREE.MeshBasicMaterial({color: 0x30303a}));
+    truss.position.set(0, Math.min(2.3, h - 0.2), z); fxGroup.add(truss);
+    for(let k = 0; k < 6; k++){
+      const geo = new THREE.ConeGeometry(0.35, 3.2, 20, 1, true); geo.translate(0, -1.6, 0);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color: 0x000000, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}));
+      m.position.set((k - 2.5) * Math.min(3, w * 0.8) / 6, truss.position.y, z); m.userData = {k: Math.floor((k + 0.5) * N / 6), mover: k}; fxGroup.add(m); lamps.push(m);
+    }
+  }
   if(fx3.fog){
     for(let k = 0; k < 14; k++){
       const s = new THREE.Sprite(new THREE.SpriteMaterial({map: GLOW, color: 0x000000, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false}));
@@ -827,7 +879,8 @@ function updateFx3(buf, t){
   const col = k => { k = Math.max(0, Math.min(N - 1, k)); return [Math.min(255, buf[k * 3]) / 255, Math.min(255, buf[k * 3 + 1]) / 255, Math.min(255, buf[k * 3 + 2]) / 255]; };
   floorTiles.forEach((m, i) => { const c = col((m.userData.k + Math.floor(t * 4)) % N), v = 0.25 + 0.75 * Math.max(0, Math.sin(t * 6 + i * 1.7)); m.material.color.setRGB(c[0] * v, c[1] * v, c[2] * v); });
   lasers.forEach((m, i) => { const c = col(m.userData.k); m.material.color.setRGB(c[0], c[1], c[2]); m.rotation.z = Math.sin(t * 0.9 + i) * 0.5; m.rotation.x = Math.cos(t * 0.7 + i * 1.3) * 0.4; });
-  lamps.forEach(m => { const c = col(m.userData.k); m.material.color.setRGB(c[0], c[1], c[2]); });
+  lamps.forEach(m => { const c = col(m.userData.k); m.material.color.setRGB(c[0], c[1], c[2]); if(m.userData.mover !== undefined){ m.rotation.x = 0.5 + Math.sin(t * 0.8 + m.userData.mover) * 0.35; m.rotation.z = Math.sin(t * 0.6 + m.userData.mover * 1.7) * 0.6; } });
+  leds.forEach(m => { m.visible = !fx3.real; }); halos.forEach(m => { m.visible = !fx3.real; }); washes.forEach(m => { m.visible = !fx3.real; });
   fogSprites.forEach(s => { const c = col(s.userData.k); s.material.color.setRGB(c[0] * 0.5, c[1] * 0.5, c[2] * 0.5); s.position.x += s.userData.vx * 0.016; s.material.opacity = 0.12 + 0.08 * Math.sin(t * 0.4 + s.userData.ph);
     if(Math.abs(s.position.x) > room.w / 2) s.userData.vx *= -1; });
 }
@@ -849,7 +902,11 @@ renderer.setAnimationLoop((time, frame) => {
     }
     updateFx3(buf, t);
   }
-  if(renderer.xr.isPresenting){ placeMenu(); inputs(); updatePreview(); updateCtrlColors(); }
+  if(renderer.xr.isPresenting){ placeMenu(); inputs(); updatePreview(); updateCtrlColors();
+    ctrls.forEach(c => { const p = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld);
+      if(c.userData.track){ c.userData.track.push({p, t: performance.now()}); if(c.userData.track.length > 20) c.userData.track.shift(); }
+      if(c.userData.drawing){ aim(c); const q = ray.ray.origin.clone().add(ray.ray.direction.clone().multiplyScalar(1.2)); if(!drawPts.length || drawPts[drawPts.length - 1].distanceTo(q) > 0.04) drawPts.push(q); } }); }
+  { const nowT = performance.now(); updateBalls(Math.min(0.05, (nowT - (window.__lastT || nowT)) / 1000)); window.__lastT = nowT; }
   if(performance.now() - lastPanel > 200){ lastPanel = performance.now(); drawPanel(); }
   renderer.render(scene, camera);
 });

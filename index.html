@@ -1870,6 +1870,9 @@ button:focus-visible,
       <button type="button" class="inspector-mini-btn" id="toolKeys" title="Sneltoetsen (toets ?)">⌨️</button>
       <button type="button" class="inspector-mini-btn" id="toolBig" title="Grotere letters aan/uit">🔍</button>
       <button type="button" class="inspector-mini-btn" id="toolTour" title="Rondleiding">❓</button>
+      <button type="button" class="inspector-mini-btn" id="toolMarks" title="Markeringen: drop, refrein, brug...">🏷️</button>
+      <button type="button" class="inspector-mini-btn" id="toolAB" title="Vergelijk 2 versies (A/B)">🅰️🅱️</button>
+      <button type="button" class="inspector-mini-btn" id="toolLive" title="Live met Spotify / SoundCloud / YouTube" style="grid-column:span 2;background:linear-gradient(130deg,#1db954,#ff5500);color:#fff;font-weight:800">🎧 Spotify live</button>
     </div>
     <div class="new-cart-btn lib-open-btn" id="alarmBtn" title="Laat de player je 's ochtends wekken met licht en geluid">⏰ Wekker</div>
     <div class="new-cart-btn lib-open-btn vr-link" id="vrLinkBtn" title="Verbind met je Quest: de show gaat er vanzelf naartoe, en wat je in VR aanraakt komt hier meteen terug">🥽 Verbind met Quest</div>
@@ -5388,7 +5391,9 @@ button:focus-visible,
     if(byMusic && L > 0 && an.hooks){
       const POS = [[[4, 14], [86, 96]], [[2, 12], [30, 40], [60, 70], [88, 98]], [[86, 96], [62, 72], [28, 38], [4, 14]], [[44, 56], [4, 14], [86, 96]]];
       an.hooks.forEach(hk => {
-        const hc = mixHex(wheelAt(hk.t0, 5), '#FFFFFF', 0.25), pos = POS[hk.id % POS.length];
+        // INSTRUMENTEN op hun eigen plek: hoge klanken (synth) rechts, middenklanken (gitaar/piano) links, de stem blijft in het midden
+        const hi = Number(hk.prof[1]) > Number(hk.prof[0]);
+        const hc = mixHex(wheelAt(hk.t0, 5), '#FFFFFF', 0.25), pos = hi ? [[72, 82], [88, 98], [64, 74]] : [[2, 12], [18, 28], [30, 40]];
         // binnenkomst: kort "wauw"-moment
         add(93, 'led-fx', hk.t0 - HIT_LEAD, Math.min(2 * an.beatLen, hk.t1 - hk.t0), {pattern:'paint', anim: hk.id % 2 ? 'wipeinout' : 'center',
           pix: pixRadial(hc, darken(hc, 0.6)), bright: 90, fadeOut: an.beatLen});
@@ -5558,7 +5563,7 @@ button:focus-visible,
     // 2. kijk naar wat de strip echt toont: waar lichten optellen tot (bijna) wit, krijgt het zwakkere licht
     //    de kleurfamilie van het sterkste. Lukt dat niet, dan wordt het zwakkere licht gedimd.
     if(!cues.length) return;
-    const N = 50, STEP = 0.025;
+    const N = 50, STEP = 0.012;
     const isWhite = (buf, i) => { const r = Math.min(255, buf[i]), g = Math.min(255, buf[i + 1]), b = Math.min(255, buf[i + 2]);
       const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx > 70 && mn / mx > 0.33; };
     for(let round = 0; round < 5; round++){
@@ -5708,6 +5713,14 @@ button:focus-visible,
     romantisch: {name: '💗 Romantisch', L: 0, sens: 0, wheel: 'romantisch'},
     party:      {name: '🎉 Party', L: 2, sens: 2}
   };
+  const AUTO_TEMPLATES = {
+    verjaardag: {name: '🎂 Verjaardag', style: 'party', wheel: 'neon', dens: 75},
+    film:       {name: '🍿 Filmavond', style: 'chill', wheel: 'zonsondergang', dens: 20},
+    workout:    {name: '💪 Workout', style: 'club', wheel: 'lava', dens: 90},
+    slapen:     {name: '😴 Inslapen', style: 'chill', wheel: 'oceaan', dens: 5},
+    date:       {name: '💗 Date', style: 'romantisch', wheel: 'romantisch', dens: 30},
+    feest:      {name: '🪩 Huisfeest', style: 'club', wheel: 'harmonie', dens: 70}
+  };
   const AUTO_PALETTES = {
     harmonie:      {name: '🎨 Harmonie', c: ['groen', 'roze', 'oranje', 'cyaan', 'paars', 'geel', 'rood', 'groen', 'roze', 'cyaan']},
     neon:          {name: '🌃 Neon Tokyo', c: ['roze', 'paars', 'cyaan', 'roze', 'groen', 'paars']},
@@ -5752,13 +5765,43 @@ button:focus-visible,
         extra.forEach(c => cues.push(c));
       });
     }
+    // 4. extra momenten: vallende sterren (rustig), golven naar de hoeken, rondgang over het plafond, bliksem, laadbalk voor de drop
+    const bl4 = (an.beatLen || 0.5) * 4, abs = t => sc.start + t - tr, inSong = t => t > sc.start + 0.5 && t < songEnd - 0.5;
+    const COLS = ['#00C9E0', '#7B4DFF', '#FF2D7A', '#FF8A00', '#00D68F'];
+    const colAt = t => COLS[Math.floor(t / (bl4 * 4)) % COLS.length], col2 = t => COLS[(Math.floor(t / (bl4 * 4)) + 2) % COLS.length];
+    const addX = (lane, s, d, p) => { if(!inSong(s)) return; const c = mkLed(lane, s, d, p); c.auto = true; cues.push(c); };
+    (an.sections || []).forEach((sec, k) => {
+      const a = abs(sec.t0), b = abs(sec.t1), len = b - a;
+      if(len < bl4) return;
+      if(sec.type === 'calm' || sec.type === 'break'){                      // vallende sterren
+        for(let t = a + bl4; t < b - bl4; t += bl4 * (1 + rnd())) addX('led-x', t, bl4 * 1.5, {pattern: 'paint', anim: 'meteor', pix: pixGrad([darken(colAt(t), 0.4), colAt(t)]), speed: 8 + rnd() * 10, bright: 45, reverse: rnd() < 0.5, fadeOut: bl4 * 0.5});
+      }
+      if(sec.type === 'high'){                                                // golven van het midden naar de hoeken, op elke frase
+        for(let t = a; t < b - bl4; t += bl4 * 4) addX('led-fx', t, bl4, {pattern: 'paint', anim: 'explode', pix: pixRadial(colAt(t), col2(t)), speed: 35, bright: 70, fadeOut: bl4 * 0.4});
+      }
+      if(sec.type === 'drop' || sec.type === 'high'){                         // rondgang: een lichtstraal draait rond je plafond, dan terug
+        let dir = false;
+        for(let t = a + bl4 * 2; t < b - bl4; t += bl4 * 8){ addX('led-x', t, bl4 * 2, {pattern: 'paint', anim: 'move', pix: pixTwinComet(col2(t), 14), speed: 85, bright: 80, reverse: dir, fadeOut: bl4 * 0.4}); dir = !dir; }
+      }
+      if(sec.type === 'drop' && k > 0){                                       // laadbalk die volloopt voor de drop
+        const p = an.sections[k - 1], s0 = Math.max(abs(p.t0), a - bl4 * 2), e0 = a - Math.min(0.45, (an.beatLen || 0.5) * 0.9);
+        if(e0 - s0 > 0.8) addX('led-fx', s0, e0 - s0, {pattern: 'paint', anim: 'wipein', pix: pixGrad([darken(colAt(a), 0.5), colAt(a), col2(a)]), bright: 85});
+      }
+    });
+    // bliksem: bij een paar van de hardste klappen 2 korte, onregelmatige flitsen erachteraan (in kleur, nooit wit)
+    cues.filter(c => c.lane === 'led-hits' && (c.bright || 0) >= 95 && c.pattern === 'solid').forEach((c, i) => {
+      if(i % 7 !== 3) return;
+      const col = (c.stops && c.stops[0] && c.stops[0].c) || '#7B4DFF';
+      [[0.08, 0, 45], [0.19, 30, 100]].forEach(([dt, z0, z1]) => addX('led-hits', c.start + dt, 0.06, {pattern: 'solid', stops: [{p: 0, c: col}], bright: 90, zoneFrom: z0 + Math.floor(rnd() * 20), zoneTo: z1, fadeOut: 0.05}));
+    });
     // 3. rustige outro: de laatste maten worden zachter en alles dooft mooi uit
     const outro = Math.min(8, (an.beatLen || 0.5) * 16, sc.dur * 0.15), o0 = songEnd - outro;
     cues.forEach(c => {
       if(!isLedLane(c)) return;
       if(c.start >= o0){ const k = (c.start - o0) / outro; c.bright = Math.max(5, Math.round((c.bright || 100) * (1 - 0.6 * k))); }
       if(c.start + c.dur >= songEnd - 0.05 && c.dur > 0.5) c.fadeOut = Math.max(c.fadeOut || 0, Math.min(c.dur * 0.8, 3));
-    });
+    });    // nooit wit: ook na al deze extra's nog eens alles nakijken
+    noWhite(cues, t => { const c = hexToRgb(COLS[Math.floor((t - sc.start) / (bl4 * 4)) % COLS.length]); return rgbToHsv(c[0], c[1], c[2])[0]; });
   }
   // tussen twee liedjes: de kleuren van het ene vloeien over in die van het volgende
   function autoSongTransitions(songCues){
@@ -6016,6 +6059,8 @@ button:focus-visible,
           <button type="button" class="auto-big ${on ? 'on' : ''}" id="autoToggle">${on ? '⚡ AUTO staat aan' : '⚡ AUTO aanzetten'}</button>
           <div class="auto-status" id="autoStatus">${on ? 'AUTO past de show vanzelf aan als je liedjes toevoegt of verschuift.' : 'Klik om de show te laten maken.'}</div>
         </div>
+        <div class="auto-level"><span>Sjabloon</span>
+          <div class="seg" id="autoTpl">${Object.entries(AUTO_TEMPLATES).map(([k, v]) => `<button type="button" data-v="${k}">${v.name}</button>`).join('')}</div></div>
         <div class="auto-level"><span>Stijl</span>
           <div class="seg" id="autoStyle">${[['eigen','Zoals hieronder'],['auto','🧠 Auto' + (lastAutoReport && lastAutoReport[0] && lastAutoReport[0].genre ? ' (herkend: ' + lastAutoReport[0].genre + ')' : '')]].concat(Object.entries(AUTO_STYLES).map(([k, v]) => [k, v.name])).map(o => `<button type="button" data-v="${o[0]}" class="${(currentCartridge.autoStyle || 'eigen') === o[0] ? 'sel' : ''}">${o[1]}</button>`).join('')}</div></div>
         <div class="auto-level"><span>Kleurpalet</span>
@@ -6087,6 +6132,8 @@ button:focus-visible,
     });
     segPick('autoColorMode', 'autoColorMode');
     segPick('autoStyle', 'autoStyle');
+    $('autoTpl').addEventListener('click', async e => { const b = e.target.closest('button'); if(!b) return; const T = AUTO_TEMPLATES[b.dataset.v];
+      Object.assign(currentCartridge, {autoStyle: T.style, autoWheel: T.wheel, autoDensity: T.dens}); currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast('Sjabloon: ' + T.name); });
     segPick('autoWheel', 'autoWheel');
     $('autoDensity').addEventListener('change', async e => { currentCartridge.autoDensity = Number(e.target.value); if(currentCartridge.autoMode) await runAuto(); else pushHistory(); });
     $('autoVersions').addEventListener('click', async e => {
@@ -7080,7 +7127,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-13 · v60';
+  const EDITOR_VERSION = '2026-12-13 · v61';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -9036,6 +9083,96 @@ button:focus-visible,
    ['toolBig', () => { const on = !localStorage.getItem('rig-big'); applyBigText(on); toast(on ? 'Grotere letters' : 'Normale letters'); }], ['toolTour', startTour]]
     .forEach(([id, fn]) => { const el = $(id); if(el) el.addEventListener('click', fn); });
   if(!localStorage.getItem('rig-tour')) setTimeout(startTour, 1800);
+
+  // =====================================================================
+  //  🎧 LIVE MET SPOTIFY / SOUNDCLOUD / YOUTUBE: de strip reageert live op wat je laptop afspeelt
+  // =====================================================================
+  const liveA = {stream: null, ctx: null, an: null, timer: null, rings: [], spark: null, peak: 0.02, floor: 0.001, bpeak: 0.02, avg: 0, vr: 0, lastOn: 0, hue: 0, n: 0};
+  async function liveStart(){
+    try{
+      const st = await navigator.mediaDevices.getDisplayMedia({video: true, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}, systemAudio: 'include', preferCurrentTab: false});
+      if(!st.getAudioTracks().length){ st.getTracks().forEach(t => t.stop()); toast('Geen geluid: kies het tabblad met Spotify/SoundCloud en vink "Tabbladaudio delen" aan', 8000); return; }
+      st.getVideoTracks().forEach(t => t.stop());                 // beeld hebben we niet nodig
+      liveA.stream = st; liveA.ctx = new AudioContext(); const src = liveA.ctx.createMediaStreamSource(st);
+      liveA.an = liveA.ctx.createAnalyser(); liveA.an.fftSize = 2048; liveA.an.smoothingTimeConstant = 0.3; src.connect(liveA.an);
+      const fd = new Uint8Array(liveA.an.frequencyBinCount), td = new Float32Array(liveA.an.fftSize), hz = liveA.ctx.sampleRate / liveA.an.fftSize;
+      const N = ledLights(stripCfg()); liveA.spark = new Float32Array(N * 3);
+      st.getAudioTracks()[0].onended = liveStop;
+      liveA.timer = setInterval(() => {
+        liveA.an.getByteFrequencyData(fd); liveA.an.getFloatTimeDomainData(td);
+        let e = 0; for(let i = 0; i < td.length; i++) e += td[i] * td[i]; const rms = Math.sqrt(e / td.length);
+        const band = (a, b) => { let s = 0, n = 0; for(let i = Math.floor(a / hz); i <= Math.min(fd.length - 1, Math.floor(b / hz)); i++){ s += fd[i]; n++; } return n ? s / n / 255 : 0; };
+        const bass = band(30, 150), high = band(3000, 9000);
+        liveA.peak = Math.max(rms, liveA.peak * 0.998); liveA.floor = rms < liveA.floor ? liveA.floor * 0.95 + rms * 0.05 : liveA.floor * 1.0005; liveA.bpeak = Math.max(bass, liveA.bpeak * 0.998);
+        const lvl = Math.max(0, Math.min(1, (rms - liveA.floor * 1.5) / (liveA.peak - liveA.floor * 1.5 + 1e-6))), b = Math.min(1, bass / (liveA.bpeak + 1e-6));
+        const d = rms - liveA.avg; liveA.avg += 0.08 * d; liveA.vr = 0.92 * liveA.vr + 0.08 * d * d;
+        const now = performance.now(), t = now / 1000;
+        if(d > 2 * Math.sqrt(liveA.vr) && rms > liveA.floor * 3 && now - liveA.lastOn > 120){ liveA.lastOn = now; liveA.n++; if(liveA.n % 16 === 0) liveA.hue += 0.17;
+          liveA.rings.push({c: Math.random() * N, age: 0, hue: liveA.hue + 0.25 + 0.1 * (liveA.n % 3), str: Math.min(1, 0.4 + d / (liveA.peak + 1e-6) * 2)}); if(liveA.rings.length > 6) liveA.rings.shift(); }
+        const hb = t * 0.015 + liveA.hue, out = new Float32Array(N * 3), add = (j, rgb, m) => { out[j * 3] += rgb[0] * m; out[j * 3 + 1] += rgb[1] * m; out[j * 3 + 2] += rgb[2] * m; };
+        for(let j = 0; j < N; j++) add(j, hsvToRgb(hb + 0.3 * j / N, 1, 1), 0.06 + 0.35 * lvl);
+        const bc = hsvToRgb(hb + 0.5, 1, 1); for(let j = 0; j < N; j++) add(j, bc, 0.5 * b * b);
+        liveA.rings.forEach(r => { r.age += 0.05; const rad = r.age * 40, a = r.str * Math.exp(-r.age * 3), rc = hsvToRgb(r.hue, 1, 1); for(let j = 0; j < N; j++){ const q = (Math.abs(j - r.c) - rad) / 2; add(j, rc, a * Math.exp(-q * q)); } });
+        for(let i = 0; i < N * 3; i++) liveA.spark[i] *= 0.85;
+        if(high > 0.25 && Math.random() < high){ const j = Math.floor(Math.random() * N), sc = hsvToRgb(hb + 0.1, 1, 1); liveA.spark[j * 3] += sc[0] * high; liveA.spark[j * 3 + 1] += sc[1] * high; liveA.spark[j * 3 + 2] += sc[2] * high; }
+        let s = '';
+        for(let i = 0; i < N * 3; i++){ const v = Math.max(0, Math.min(255, Math.round(out[i] + liveA.spark[i]))); out[i] = v; s += (v < 16 ? '0' : '') + v.toString(16); }
+        if(rigLink.ready && rigLink.win && !rigLink.win.closed) rigPost({t: 'frame', h: s});
+        const cv = $('liveCv'); if(cv){ const g = cv.getContext('2d'), w = cv.width / N; for(let j = 0; j < N; j++){ g.fillStyle = `rgb(${out[j * 3]},${out[j * 3 + 1]},${out[j * 3 + 2]})`; g.fillRect(j * w, 0, w + 1, cv.height); } }
+      }, 50);
+      toast('🎧 Live! De strip luistert mee'); openLivePanel();
+    }catch(err){ toast('Gestopt of niet toegestaan: ' + (err.message || err), 5000); }
+  }
+  function liveStop(){ clearInterval(liveA.timer); liveA.timer = null; if(liveA.stream) liveA.stream.getTracks().forEach(t => t.stop()); liveA.stream = null; if(liveA.ctx) liveA.ctx.close(); liveA.ctx = null; if($('livePanel')) openLivePanel(); }
+  function openLivePanel(){
+    let p = $('livePanel'); if(p) p.remove();
+    p = document.createElement('div'); p.id = 'livePanel'; p.className = 'rig-modal';
+    const on = !!liveA.timer, rig = rigLink.ready && rigLink.win && !rigLink.win.closed;
+    p.innerHTML = `<div class="rig-card"><div class="rig-card-head"><div><div class="rig-kicker">LIVE</div><h3>🎧 Live met Spotify, SoundCloud of YouTube</h3></div><span class="close-x" id="liveClose">✕</span></div>
+      <ol class="led-cap" style="line-height:1.6;padding-left:18px">
+        <li>Open Spotify (open.spotify.com), SoundCloud of YouTube in een <b>ander tabblad</b> en zet een liedje op.</li>
+        <li>${rig ? '✅ Verbonden met de RIG' : 'Verbind met de RIG: <button type="button" class="inspector-mini-btn" id="liveRig">📡 Verbinden</button>'}</li>
+        <li>Klik hieronder op <b>Start</b>, kies dat tabblad en vink <b>"Tabbladaudio delen"</b> aan.</li></ol>
+      <canvas id="liveCv" width="500" height="22" style="width:100%;height:22px;border-radius:8px;background:#000;display:block;margin:10px 0"></canvas>
+      <button type="button" class="auto-big" id="liveGo">${on ? '■ Stop live' : '▶ Start live'}</button>
+      <p class="led-cap">De strip reageert dan meteen op de muziek: flitsen op de drums, gloed op de bas, fonkels op de hoge tonen. Er wordt niets opgenomen of bewaard.<br>Spotify-app op je computer in plaats van de website? Kies dan "Volledig scherm" en vink "Systeemaudio delen" aan.</p></div>`;
+    document.body.appendChild(p);
+    $('liveClose').onclick = () => p.remove(); p.addEventListener('click', e => { if(e.target === p) p.remove(); });
+    $('liveGo').onclick = () => { if(liveA.timer) liveStop(); else liveStart(); };
+    if($('liveRig')) $('liveRig').onclick = () => { rigOpen(); setTimeout(openLivePanel, 2500); };
+  }
+  // 🏷️ MARKERINGEN: drop / refrein / brug ... aanduiden en er snel naartoe springen
+  function openMarkers(){
+    currentCartridge.markers = currentCartridge.markers || [];
+    let p = $('mkPanel'); if(p) p.remove();
+    p = document.createElement('div'); p.id = 'mkPanel'; p.className = 'rig-modal';
+    const fromAuto = [];
+    (lastAutoReport || []).forEach(r => (r.an && r.an.sections || []).forEach(s => { const nm = {drop: 'Drop', build: 'Opbouw', break: 'Brug', calm: 'Rustig', high: 'Refrein'}[s.type]; if(nm && r.sc) fromAuto.push({t: r.sc.start + s.t0 - (r.sc.trimOffset || 0), label: nm, auto: true}); }));
+    const all = currentCartridge.markers.map((m, i) => Object.assign({i}, m)).concat(fromAuto).sort((a, b) => a.t - b.t);
+    const mm = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    p.innerHTML = `<div class="rig-card" style="max-width:520px"><div class="rig-card-head"><div><div class="rig-kicker">MARKERINGEN</div><h3>🏷️ Spring naar een stuk</h3></div><span class="close-x" id="mkClose">✕</span></div>
+      <div class="led-cap">Markeer de afspeelkop (${mm(currentTimeNow())}):</div>
+      <div class="seg" id="mkAdd" style="margin:8px 0">${['Drop', 'Refrein', 'Couplet', 'Brug', 'Opbouw', 'Einde'].map(n => `<button type="button" data-n="${n}">+ ${n}</button>`).join('')}</div>
+      <div style="max-height:50vh;overflow:auto">${all.map(m => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #fff1"><button type="button" class="inspector-mini-btn" data-t="${m.t}" style="flex:1;text-align:left">${mm(m.t)} · <b>${m.label}</b>${m.auto ? ' <span class="led-cap">(AUTO)</span>' : ''}</button>${m.auto ? '' : `<button type="button" class="inspector-mini-btn" data-del="${m.i}">✕</button>`}</div>`).join('') || '<div class="led-cap">Nog geen markeringen. Doe eerst AUTO of voeg er zelf toe.</div>'}</div></div>`;
+    document.body.appendChild(p);
+    $('mkClose').onclick = () => p.remove(); p.addEventListener('click', e => { if(e.target === p) p.remove(); });
+    $('mkAdd').onclick = e => { const b = e.target.closest('button'); if(!b) return; currentCartridge.markers.push({t: currentTimeNow(), label: b.dataset.n}); pushHistory(); openMarkers(); };
+    p.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const t = Number(b.dataset.t); seekTo(t); p.remove(); toast('Naar ' + b.textContent.split('·')[1].trim()); });
+    p.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { currentCartridge.markers.splice(Number(b.dataset.del), 1); pushHistory(); openMarkers(); });
+  }
+  // 🅰️🅱️ VERGELIJKEN: twee versies van de lichtshow naast elkaar uitproberen
+  const abSlot = {A: null, B: null, cur: null};
+  function abToggle(){
+    const led = () => currentCartridge.cues.filter(isLedLane).map(c => JSON.parse(JSON.stringify(c)));
+    if(!abSlot.A){ abSlot.A = led(); abSlot.cur = 'A'; toast('🅰️ bewaard. Maak nu een andere versie (bv. 🎲) en tik nog eens om te wisselen', 6000); return; }
+    if(!abSlot.B){ abSlot.B = led(); abSlot.cur = 'B'; }
+    else abSlot[abSlot.cur] = led();
+    const next = abSlot.cur === 'A' ? 'B' : 'A';
+    currentCartridge.cues = currentCartridge.cues.filter(c => !isLedLane(c)).concat(JSON.parse(JSON.stringify(abSlot[next])));
+    abSlot.cur = next; renderCues(); setFxForTime(currentTimeNow()); pushHistory();
+    toast(next === 'A' ? '🅰️ Versie A' : '🅱️ Versie B');
+  }
+  [['toolLive', openLivePanel], ['toolMarks', openMarkers], ['toolAB', abToggle]].forEach(([id, fn]) => { const el = $(id); if(el) el.addEventListener('click', fn); });
 
   if(undoBtn){
     undoBtn.addEventListener('click', event=>{
