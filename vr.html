@@ -36,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie v74</div>
+  <div class="ver">versie v75</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -56,6 +56,8 @@
       <button data-r="custom">Zelf aangeduid</button>
     </div>
     <div style="margin-top:10px">Hoe hoog hangt hij? <button id="hDown" class="hb">−</button> <b id="hVal"></b> <button id="hUp" class="hb">+</button></div>
+    <div style="margin:12px 0;padding:10px;border-radius:14px;background:#ffffff12"><b>🎮 Afstandsbediening</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+      <button class="hb rm" data-c="editor-play">▶/❚❚ Editor</button><button class="hb rm" data-c="pause">▶/❚❚ RIG</button><button class="hb rm" data-c="prev">⏮</button><button class="hb rm" data-c="next">⏭</button><button class="hb rm" data-c="party">🎉 Feest</button><button class="hb rm" data-c="moment">✨ Moment</button><button class="hb rm" data-c="stop">■ Stop</button></div></div>
     <button class="big go" id="goAR">👁 Bekijk in je echte kamer</button>
     <button class="big alt" id="goVR">🌌 Bekijk in een donkere kamer</button>
   </div>
@@ -79,7 +81,8 @@
     ['meteor','Meteoor met staart'], ['rain','Regendruppels'], ['breathewave','Ademgolf over de strip'],
     ['converge','Van de randen naar het midden'], ['explode','Ontploffing (ring naar buiten)'], ['flowhue','Kleuren laten vloeien'],
     ['glitter','Glitter'], ['dualscan','Dubbele scanner (kruisen)'], ['glide','Zweven (traag schuiven + ademen)'],
-    ['swell','Aanzwellen en wegebben'], ['zoom','In- en uitzoomen']
+    ['swell','Aanzwellen en wegebben'], ['zoom','In- en uitzoomen'],
+    ['sparkrun','✨ Vonkenloop'], ['fireflies','✨ Vuurvliegjes'], ['comets3','✨ Drie kometen'], ['pingpong','✨ Pingpong-bal'], ['stack','✨ Opstapelen'], ['pulseout','✨ Pulsen uit het midden'], ['zigzag','✨ Zigzag'], ['starfield','✨ Sterrenhemel'], ['aurora','✨ Noorderlicht'], ['lava','✨ Lavalamp'], ['halves','✨ Helften om beurt'], ['stairs','✨ Trapjes'], ['shimmer','✨ Glinstergolf'], ['drip','✨ Druppels naar de randen'], ['orbit','✨ Twee om elkaar'], ['build','✨ Opbouw (steeds sneller)'], ['split','✨ Splitsen'], ['fillboth','✨ Vullen en leeglopen'], ['candle','✨ Kaarslicht'], ['lightning','✨ Bliksem']
   ];
   const PAINT_ANIM_IDS = PAINT_ANIMS.map(a => a[0]);
   const PAINT_ACTIONS = [
@@ -167,6 +170,7 @@
     const hueOff = a === 'hue' ? frac(ph * 0.5) : 0;
     const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1), sc1 = (0.5 - 0.5 * Math.cos(Math.PI * tri)) * (N - 1);
     const px = i => hexToRgb(cue.pix[Math.min(P - 1, Math.floor(i * P / N))]);
+    const fr = frac, ex = Math.exp, sn = Math.sin, pw = Math.pow, mx = Math.max, mn = Math.min, cl = clamp01, ab = Math.abs, fl = Math.floor, hs = v => ledHash(v >>> 0), od = v => Math.floor(v) & 1, cm = b => b < -1 ? 0 : (b < 0 ? 1 + b : Math.exp(-b / 3)), sc = sc1, tr = 1 - Math.abs(frac(ph * 0.5) * 2 - 1), fs = fstep;
     for(let j = 0; j < N; j++){
       let pos = a === 'zoom' ? H + (j - H) / scale : j - shift;
       if(a === 'zoom' && (pos < -0.5 || pos > N - 0.5)) continue;
@@ -197,6 +201,26 @@
         case 'rain': { lvl = 0; for(let k = 0; k < 4; k++){ const hd = frac(ph * 0.5 + k * 0.27 + 0.13 * k * k) * (N + 8) - 4, b = hd - x; lvl = Math.max(lvl, b < -1 ? 0 : (b < 0 ? 1 + b : Math.exp(-b / 2.2))); } break; }
         case 'converge': { const d = Math.min(j, N - 1 - j); lvl = clamp01(pr * 1.04 * (N / 2) - d); break; }
         case 'glitter': lvl = 0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph * 4 + ledHash(j * 3 + 1))), 10); break;
+        case 'sparkrun': lvl = mx(mx(0, 1 - fr(ph - x / N) / 0.18), 0.9 * pw(0.5 + 0.5 * sn(6.2832 * (ph * 5 + hs(j * 5 + 2))), 14)); break;
+        case 'fireflies': lvl = 0.04 + 0.96 * pw(0.5 + 0.5 * sn(6.2832 * (ph * (0.3 + 0.5 * hs(j)) + hs(j + 99))), 9); break;
+        case 'comets3': lvl = mx(mx(cm(fr(ph * 0.6) * (N + 10) - 5 - x), cm(fr(ph * 0.6 + 0.33) * (N + 10) - 5 - x)), cm(fr(ph * 0.6 + 0.66) * (N + 10) - 5 - x)); break;
+        case 'pingpong': lvl = mx(0.03, ex(-(x - sc) * (x - sc) / 2.5)); break;
+        case 'stack': lvl = x < fl(pr * (N * 0.2 + 1)) * 5 ? 1 : 0.04; break;
+        case 'pulseout': lvl = 0.05 + 0.95 * pw(mx(0, 1 - ab(ab(j - H) / (N * 0.5) - fr(ph * 1.2)) / 0.08), 2); break;
+        case 'zigzag': lvl = (od(x / 5) == 0 ? (0.5 + 0.5 * sn(6.2832 * (x / 10 - ph * 2))) : (0.5 + 0.5 * sn(6.2832 * (x / 10 + ph * 2)))) * 0.9 + 0.1; break;
+        case 'starfield': lvl = hs(j * 13 + 7) > 0.72 ? 0.2 + 0.8 * pw(0.5 + 0.5 * sn(6.2832 * (ph * 1.5 + hs(j))), 3) : 0.035; break;
+        case 'aurora': lvl = 0.15 + 0.85 * pw(0.5 + 0.5 * sn(6.2832 * (x / N * 1.3 + ph * 0.3) + 2 * sn(6.2832 * (x / N * 0.7 - ph * 0.2))), 2); break;
+        case 'lava': lvl = mn(1, 0.06 + ex(-pw((x - (0.5 + 0.4 * sn(ph * 1.1)) * N) / 5, 2)) + ex(-pw((x - (0.5 + 0.4 * sn(ph * 0.7 + 2)) * N) / 4, 2)) + ex(-pw((x - (0.5 + 0.4 * sn(ph * 0.9 + 4)) * N) / 6, 2))); break;
+        case 'halves': lvl = ((j < N * 0.5) == (fr(ph * 2) < 0.5)) ? 1 : 0.06; break;
+        case 'stairs': lvl = fl(x / (N * 0.25)) <= fl(fr(ph * 0.5) * 5) ? 1 : 0.05; break;
+        case 'shimmer': lvl = cl(0.55 + 0.45 * sn(x * 1.7 + ph * 9) * sn(x * 0.31 - ph * 3)); break;
+        case 'drip': lvl = mx(cm(fr(ph * 0.7) * (N * 0.5 + 6) - 3 - ab(j - H)), cm(fr(ph * 0.7 + 0.5) * (N * 0.5 + 6) - 3 - ab(j - H))); break;
+        case 'orbit': lvl = mx(0.04, mx(ex(-pw(j - (H + sn(ph * 3) * H * 0.8), 2) / 3), ex(-pw(j - (H - sn(ph * 3) * H * 0.8), 2) / 3))); break;
+        case 'build': lvl = (0.15 + 0.85 * pr) * (fr(t * (1 + 9 * pr * pr)) < 0.5 ? 1 : 0.25); break;
+        case 'split': lvl = mx(0.03, ex(-pw(ab(j - H) - fr(ph * 0.8) * (N * 0.5 + 4), 2) / 2)); break;
+        case 'fillboth': lvl = cl(tr * (N * 0.5 + 2) - mn(j, N - 1 - j)); break;
+        case 'candle': lvl = cl(0.55 + 0.45 * sn(t * 7 + hs(j) * 20) * sn(t * 3.1 + hs(j + 5) * 9)); break;
+        case 'lightning': lvl = hs(fs * 31 + 3) > 0.82 && fl(x / (N * 0.2)) == fl(hs(fs * 17 + 1) * 5) ? 1 : (hs(fs * 31 + 3) > 0.92 ? 0.7 : 0.03); break;
       }
       const m = lvl * master, o = j * 3;
       buf[o] += c[0] * m; buf[o + 1] += c[1] * m; buf[o + 2] += c[2] * m;
@@ -396,6 +420,7 @@ async function onData(d){
     songCues = show.cart.cues.filter(c => c.lane === 'song' && buffers[c.songId]);
   }
 }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.rm'); if(b && conn && conn.open) conn.send({type: 'remote', c: b.dataset.c}); });
 function sendBack(msg){ if(conn && conn.open && show){ msg.showId = show.cart.id; conn.send(msg); } }
 
 /* ---------- kamer kiezen ---------- */

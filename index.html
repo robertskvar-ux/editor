@@ -1847,6 +1847,9 @@ button:focus-visible,
   .seg{flex-wrap:wrap;}
 }
 
+/* v75: simpele stand */
+body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolFx,body.simple-mode #toolKeys,body.simple-mode #toolMarks,body.simple-mode #toolAB,body.simple-mode #toolCalm,body.simple-mode #toolMoment,body.simple-mode #vrBtn,body.simple-mode #exportBtn,body.simple-mode .lane-gutter .lane-tag:not(#tag-song){opacity:.35}
+body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolFx,body.simple-mode #toolKeys,body.simple-mode #toolMarks,body.simple-mode #toolAB,body.simple-mode #toolCalm{display:none!important}
 /* v72: ruimere, open editor */
 .sidebar{overflow-y:auto!important;overflow-x:hidden!important}
 .sidebar .lib-list{flex:none!important;min-height:120px;max-height:34vh!important;overflow-y:auto!important;margin:0 8px}
@@ -1889,7 +1892,7 @@ button:focus-visible,
       <button type="button" class="inspector-mini-btn" id="toolBig" title="Grotere letters aan/uit">🔍 <span>Grote letters</span></button>
       <button type="button" class="inspector-mini-btn" id="toolTour" title="Rondleiding">❓ <span>Rondleiding</span></button>
       <button type="button" class="inspector-mini-btn" id="toolMarks" title="Markeringen: drop, refrein, brug...">🏷️ <span>Markeringen</span></button>
-      <button type="button" class="inspector-mini-btn" id="toolAB" title="Vergelijk 2 versies (A/B)">🅰️🅱️ <span>A/B</span></button>
+      <button type="button" class="inspector-mini-btn" id="toolTpl" title="Kant-en-klare shows">🛍️ <span>Sjablonen</span></button><button type="button" class="inspector-mini-btn" id="toolCalm" title="Maak de 8 seconden rond de afspeelkop rustiger">🌙 <span>Rustiger hier</span></button><button type="button" class="inspector-mini-btn" id="toolRoom" title="Zie je show in een 3D-kamer">🏠 <span>3D-kamer</span></button><button type="button" class="inspector-mini-btn" id="toolSimple" title="Minder knoppen tonen">🧩 <span>Simpel</span></button><button type="button" class="inspector-mini-btn" id="toolAB" title="Vergelijk 2 versies (A/B)">🅰️🅱️ <span>A/B</span></button>
  <button type="button" class="inspector-mini-btn" id="toolMedia" title="Films kijken en gamen met licht" style="grid-column:span 2;background:linear-gradient(130deg,#ff2d7a,#7b4dff);color:#fff;font-weight:800">🎬 Film & 🎮 Game</button>
       <button type="button" class="inspector-mini-btn" id="toolLive" title="Live met Spotify / SoundCloud / YouTube" style="grid-column:span 2;background:linear-gradient(130deg,#1db954,#ff5500);color:#fff;font-weight:800">🎧 Spotify live</button>
     </div>
@@ -1981,6 +1984,7 @@ button:focus-visible,
       <div class="ls-info" id="liveStripInfo"></div>
     </div>
 
+    <canvas id="miniMap" title="Overzicht van je hele show: klik om erheen te springen" style="display:block;width:100%;height:22px;cursor:pointer;border-radius:6px;margin:4px 0;background:#0a0b0f"></canvas>
     <div class="timeline-outer" id="timelineOuter">
       <div class="timeline-resize-handle" id="timelineResizeHandle" title="Drag to resize timeline"></div>
       <div class="timeline-inner" id="timelineInner">
@@ -2753,6 +2757,7 @@ button:focus-visible,
     scheduleAutosave();
     updateCueCount();
     autoAfterEdit();
+    if(typeof scheduleMiniMap === 'function') scheduleMiniMap();
   }
 
   function resetHistory(){
@@ -3209,7 +3214,8 @@ button:focus-visible,
     ['meteor','Meteoor met staart'], ['rain','Regendruppels'], ['breathewave','Ademgolf over de strip'],
     ['converge','Van de randen naar het midden'], ['explode','Ontploffing (ring naar buiten)'], ['flowhue','Kleuren laten vloeien'],
     ['glitter','Glitter'], ['dualscan','Dubbele scanner (kruisen)'], ['glide','Zweven (traag schuiven + ademen)'],
-    ['swell','Aanzwellen en wegebben'], ['zoom','In- en uitzoomen']
+    ['swell','Aanzwellen en wegebben'], ['zoom','In- en uitzoomen'],
+    ['sparkrun','✨ Vonkenloop'], ['fireflies','✨ Vuurvliegjes'], ['comets3','✨ Drie kometen'], ['pingpong','✨ Pingpong-bal'], ['stack','✨ Opstapelen'], ['pulseout','✨ Pulsen uit het midden'], ['zigzag','✨ Zigzag'], ['starfield','✨ Sterrenhemel'], ['aurora','✨ Noorderlicht'], ['lava','✨ Lavalamp'], ['halves','✨ Helften om beurt'], ['stairs','✨ Trapjes'], ['shimmer','✨ Glinstergolf'], ['drip','✨ Druppels naar de randen'], ['orbit','✨ Twee om elkaar'], ['build','✨ Opbouw (steeds sneller)'], ['split','✨ Splitsen'], ['fillboth','✨ Vullen en leeglopen'], ['candle','✨ Kaarslicht'], ['lightning','✨ Bliksem']
   ];
   const PAINT_ANIM_IDS = PAINT_ANIMS.map(a => a[0]);
   const PAINT_ACTIONS = [
@@ -3297,6 +3303,7 @@ button:focus-visible,
     const hueOff = a === 'hue' ? frac(ph * 0.5) : 0;
     const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1), sc1 = (0.5 - 0.5 * Math.cos(Math.PI * tri)) * (N - 1);
     const px = i => hexToRgb(cue.pix[Math.min(P - 1, Math.floor(i * P / N))]);
+    const fr = frac, ex = Math.exp, sn = Math.sin, pw = Math.pow, mx = Math.max, mn = Math.min, cl = clamp01, ab = Math.abs, fl = Math.floor, hs = v => ledHash(v >>> 0), od = v => Math.floor(v) & 1, cm = b => b < -1 ? 0 : (b < 0 ? 1 + b : Math.exp(-b / 3)), sc = sc1, tr = 1 - Math.abs(frac(ph * 0.5) * 2 - 1), fs = fstep;
     for(let j = 0; j < N; j++){
       let pos = a === 'zoom' ? H + (j - H) / scale : j - shift;
       if(a === 'zoom' && (pos < -0.5 || pos > N - 0.5)) continue;
@@ -3327,6 +3334,26 @@ button:focus-visible,
         case 'rain': { lvl = 0; for(let k = 0; k < 4; k++){ const hd = frac(ph * 0.5 + k * 0.27 + 0.13 * k * k) * (N + 8) - 4, b = hd - x; lvl = Math.max(lvl, b < -1 ? 0 : (b < 0 ? 1 + b : Math.exp(-b / 2.2))); } break; }
         case 'converge': { const d = Math.min(j, N - 1 - j); lvl = clamp01(pr * 1.04 * (N / 2) - d); break; }
         case 'glitter': lvl = 0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (ph * 4 + ledHash(j * 3 + 1))), 10); break;
+        case 'sparkrun': lvl = mx(mx(0, 1 - fr(ph - x / N) / 0.18), 0.9 * pw(0.5 + 0.5 * sn(6.2832 * (ph * 5 + hs(j * 5 + 2))), 14)); break;
+        case 'fireflies': lvl = 0.04 + 0.96 * pw(0.5 + 0.5 * sn(6.2832 * (ph * (0.3 + 0.5 * hs(j)) + hs(j + 99))), 9); break;
+        case 'comets3': lvl = mx(mx(cm(fr(ph * 0.6) * (N + 10) - 5 - x), cm(fr(ph * 0.6 + 0.33) * (N + 10) - 5 - x)), cm(fr(ph * 0.6 + 0.66) * (N + 10) - 5 - x)); break;
+        case 'pingpong': lvl = mx(0.03, ex(-(x - sc) * (x - sc) / 2.5)); break;
+        case 'stack': lvl = x < fl(pr * (N * 0.2 + 1)) * 5 ? 1 : 0.04; break;
+        case 'pulseout': lvl = 0.05 + 0.95 * pw(mx(0, 1 - ab(ab(j - H) / (N * 0.5) - fr(ph * 1.2)) / 0.08), 2); break;
+        case 'zigzag': lvl = (od(x / 5) == 0 ? (0.5 + 0.5 * sn(6.2832 * (x / 10 - ph * 2))) : (0.5 + 0.5 * sn(6.2832 * (x / 10 + ph * 2)))) * 0.9 + 0.1; break;
+        case 'starfield': lvl = hs(j * 13 + 7) > 0.72 ? 0.2 + 0.8 * pw(0.5 + 0.5 * sn(6.2832 * (ph * 1.5 + hs(j))), 3) : 0.035; break;
+        case 'aurora': lvl = 0.15 + 0.85 * pw(0.5 + 0.5 * sn(6.2832 * (x / N * 1.3 + ph * 0.3) + 2 * sn(6.2832 * (x / N * 0.7 - ph * 0.2))), 2); break;
+        case 'lava': lvl = mn(1, 0.06 + ex(-pw((x - (0.5 + 0.4 * sn(ph * 1.1)) * N) / 5, 2)) + ex(-pw((x - (0.5 + 0.4 * sn(ph * 0.7 + 2)) * N) / 4, 2)) + ex(-pw((x - (0.5 + 0.4 * sn(ph * 0.9 + 4)) * N) / 6, 2))); break;
+        case 'halves': lvl = ((j < N * 0.5) == (fr(ph * 2) < 0.5)) ? 1 : 0.06; break;
+        case 'stairs': lvl = fl(x / (N * 0.25)) <= fl(fr(ph * 0.5) * 5) ? 1 : 0.05; break;
+        case 'shimmer': lvl = cl(0.55 + 0.45 * sn(x * 1.7 + ph * 9) * sn(x * 0.31 - ph * 3)); break;
+        case 'drip': lvl = mx(cm(fr(ph * 0.7) * (N * 0.5 + 6) - 3 - ab(j - H)), cm(fr(ph * 0.7 + 0.5) * (N * 0.5 + 6) - 3 - ab(j - H))); break;
+        case 'orbit': lvl = mx(0.04, mx(ex(-pw(j - (H + sn(ph * 3) * H * 0.8), 2) / 3), ex(-pw(j - (H - sn(ph * 3) * H * 0.8), 2) / 3))); break;
+        case 'build': lvl = (0.15 + 0.85 * pr) * (fr(t * (1 + 9 * pr * pr)) < 0.5 ? 1 : 0.25); break;
+        case 'split': lvl = mx(0.03, ex(-pw(ab(j - H) - fr(ph * 0.8) * (N * 0.5 + 4), 2) / 2)); break;
+        case 'fillboth': lvl = cl(tr * (N * 0.5 + 2) - mn(j, N - 1 - j)); break;
+        case 'candle': lvl = cl(0.55 + 0.45 * sn(t * 7 + hs(j) * 20) * sn(t * 3.1 + hs(j + 5) * 9)); break;
+        case 'lightning': lvl = hs(fs * 31 + 3) > 0.82 && fl(x / (N * 0.2)) == fl(hs(fs * 17 + 1) * 5) ? 1 : (hs(fs * 31 + 3) > 0.92 ? 0.7 : 0.03); break;
       }
       const m = lvl * master, o = j * 3;
       buf[o] += c[0] * m; buf[o + 1] += c[1] * m; buf[o + 2] += c[2] * m;
@@ -5740,8 +5767,31 @@ button:focus-visible,
     workout:    {name: '💪 Workout', style: 'club', wheel: 'lava', dens: 90},
     slapen:     {name: '😴 Inslapen', style: 'chill', wheel: 'oceaan', dens: 5},
     date:       {name: '💗 Date', style: 'romantisch', wheel: 'romantisch', dens: 30},
-    feest:      {name: '🪩 Huisfeest', style: 'club', wheel: 'harmonie', dens: 70}
+    feest:      {name: '🪩 Huisfeest', style: 'club', wheel: 'harmonie', dens: 70},
+    studeren:   {name: '📚 Studeren', style: 'chill', wheel: 'aurora', dens: 15},
+    kerst:      {name: '🎄 Kerst', style: 'concert', wheel: 'harmonie', dens: 45},
+    halloween:  {name: '🎃 Halloween', style: 'party', wheel: 'lava', dens: 65},
+    zomer:      {name: '☀️ Zomerfeest', style: 'party', wheel: 'zonsondergang', dens: 70},
+    gamen:      {name: '🎮 Gamen', style: 'club', wheel: 'neon', dens: 80},
+    concert:    {name: '🎤 Thuisconcert', style: 'concert', wheel: 'harmonie', dens: 60}
   };
+  const TEMPLATE_INFO = {verjaardag: 'Vrolijk en druk, felle neonkleuren', film: 'Rustig en warm, stoort niet bij het kijken', workout: 'Hard en snel, houdt je energie hoog',
+    slapen: 'Heel zacht en traag, blauwe tinten', date: 'Romantisch roze en paars, rustig', feest: 'Club-gevoel met alle kleuren', studeren: 'Kalm noorderlicht, weinig flitsen',
+    kerst: 'Warm en feestelijk', halloween: 'Oranje-rood vuur, spookachtig', zomer: 'Zonsondergang-kleuren, vrolijk', gamen: 'Neon en snel', concert: 'Groots zoals op een podium'};
+  function openTemplates(){
+    const m = document.createElement('div'); m.className = 'rig-modal'; m.id = 'tplShop';
+    m.innerHTML = `<div class="rig-card" style="max-width:860px"><div class="rig-card-head"><div><div class="rig-kicker">SJABLONEN</div><h3>🛍️ Kant-en-klare shows</h3></div><span class="close-x" data-x>✕</span></div>
+      <p class="led-cap">Kies een sfeer: AUTO maakt meteen een volledige show op je liedje in die stijl. Je kan daarna nog alles aanpassen.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px">${Object.entries(AUTO_TEMPLATES).map(([k, v]) => {
+        const pal = (AUTO_PALETTES[v.wheel] || {c: []}).c.map(n => ({groen:'#00FF30', cyaan:'#00D8FF', geel:'#FFC800', oranje:'#FF6000', rood:'#FF0000', blauw:'#0030FF', amber:'#FFA000', paars:'#9000FF', roze:'#FF0080'}[n] || '#7B4DFF'));
+        return `<button type="button" data-k="${k}" style="text-align:left;padding:14px;border-radius:14px;background:#ffffff0d;border:1px solid #ffffff18;color:inherit;cursor:pointer">
+          <div style="font-size:18px;font-weight:700">${v.name}</div><div class="led-cap" style="margin:6px 0">${TEMPLATE_INFO[k] || ''}</div>
+          <div style="height:8px;border-radius:4px;background:linear-gradient(90deg,${(pal.length > 1 ? pal : ['#FF2D7A', '#7B4DFF']).join(',')})"></div></button>`; }).join('')}</div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener('click', async e => { if(e.target === m || e.target.closest('[data-x]')){ m.remove(); return; }
+      const b = e.target.closest('[data-k]'); if(!b) return; const T = AUTO_TEMPLATES[b.dataset.k]; m.remove();
+      Object.assign(currentCartridge, {autoStyle: T.style, autoWheel: T.wheel, autoDensity: T.dens}); currentCartridge.autoMode = true; await runAuto(); toast('Sjabloon: ' + T.name); });
+  }
   const AUTO_PALETTES = {
     harmonie:      {name: '🎨 Harmonie', c: ['groen', 'roze', 'oranje', 'cyaan', 'paars', 'geel', 'rood', 'groen', 'roze', 'cyaan']},
     neon:          {name: '🌃 Neon Tokyo', c: ['roze', 'paars', 'cyaan', 'roze', 'groen', 'paars']},
@@ -5918,6 +5968,36 @@ button:focus-visible,
       cues.forEach(c => { if(isLedLane(c) && c.start >= a && c.start < b) c.bright = Math.min(100, Math.round((c.bright || 100) * 1.25)); });
       for(let t = a; t < b - bl; t += bl4) add('led-fx', t, bl4 * 0.6, {pattern: 'paint', anim: 'explode', pix: pixRadial(sig[k % 2], sig[1 - k % 2]), speed: 65, bright: 100, fadeOut: bl});
       for(let t = a + bl * 2; t < b - bl; t += bl4 * 2) add('led-x', t, bl * 1.5, {pattern: 'paint', anim: 'dualscan', pix: pixGrad([sig[0], sig[1], sig[0]]), speed: 95, bright: 90, fadeOut: bl * 0.4}); }); }
+    const spFor = cyc => Math.max(0, Math.min(100, Math.round(((1 / cyc) - 0.05) / 1.95 * 100)));
+    // 6. regenboog-drops: elke drop krijgt de volgende kleur van de regenboog
+    const RB = ['#FF0000', '#FF7A00', '#FFD000', '#00E040', '#00B0FF', '#7B2DFF'];
+    secs.filter((x, k) => k > 0 && x.type === 'drop').forEach((x, di) => { const a = abs(x.t0), c = RB[di % RB.length], c2 = RB[(di + 1) % RB.length];
+      add('led-fx', a + 0.04, bl4, {pattern: 'paint', anim: 'pulseout', pix: pixRadial(c, c2), speed: spFor(bl), bright: 95, fadeOut: bl}); });
+    // 8. kaarslicht voor romantische / rustige liedjes
+    if(o.style === 'romantisch' || o.style === 'chill'){ secs.forEach(x => { if(x.type !== 'calm' && x.type !== 'break') return;
+      add('led-strip', abs(x.t0), abs(x.t1) - abs(x.t0), {pattern: 'paint', anim: 'candle', pix: pixGrad(['#FF5A00', '#FF8A00', '#FF3000', '#FF8A00']), speed: 40, bright: 55, fadeIn: 1, fadeOut: 1}); }); }
+    // 11. echo: de hardste flitsen komen nog 2x zachter terug
+    cues.filter(c => c.lane === 'led-hits' && c.pattern === 'solid' && (c.bright || 0) >= 95 && !c.echo).slice(0, 80).forEach(c => {
+      [[bl * 0.5, 45], [bl, 22]].forEach(([dt, br]) => { const e = add('led-hits', c.start + dt, Math.min(0.15, c.dur), {pattern: 'solid', stops: c.stops, bright: br, fadeOut: 0.12}); if(e) e.echo = true; }); });
+    // 12. spiegel: links en rechts een andere kleur, die ruilen in het refrein
+    highs.forEach(q => { if(q.x.type !== 'high') return; const a = abs(q.x.t0), b = abs(q.x.t1), n = paintLen(), half = Math.floor(n / 2);
+      for(let t = a + bl4 * 2, k = 0; t < b - bl4; t += bl4 * 2, k++){ const L = k % 2 ? sig[1] : sig[0], R = k % 2 ? sig[0] : sig[1];
+        add('led-x', t, bl4 * 0.9, {pattern: 'paint', anim: 'none', pix: Array.from({length: n}, (_, i) => i < half ? L : R), bright: 35, fadeIn: 0.1, fadeOut: 0.3}); } });
+    // 13. vuurwerk op het allerlaatste akkoord
+    { const e = songEnd - Math.min(3, sc.dur * 0.05);
+      add('led-fx', e, 1.6, {pattern: 'paint', anim: 'explode', pix: pixRadial('#FFD000', '#FF2D7A'), speed: 50, bright: 100, fadeOut: 0.8});
+      add('led-x', e + 0.3, 2.2, {pattern: 'paint', anim: 'fireflies', pix: pixGrad(['#FF2D7A', '#FFD000', '#00C9E0', '#7B4DFF', '#00D68F']), speed: 80, bright: 90, fadeOut: 1}); }
+    // 14. kleur per instrument: snare = rood in het midden, lange bastonen = paarse gloed
+    { let n = 0; (an.pulses || []).forEach(pu => { if(pu.type !== 1 || n > 140) return; const t = abs(pu.t), sec = secs.find(x => pu.t >= x.t0 && pu.t < x.t1);
+        if(!sec || (sec.type !== 'high' && sec.type !== 'drop')) return; n++;
+        add('led-hits', t, 0.14, {pattern: 'solid', stops: [{p: 0, c: '#FF1030'}], bright: 70, zoneFrom: 40, zoneTo: 60, fadeOut: 0.1}); });
+      (an.sustain || []).slice(0, 40).forEach(su => { if(su.t1 - su.t0 < 0.6) return; add('led-bass', abs(su.t0), su.t1 - su.t0, {pattern: 'paint', anim: 'aurora', pix: pixGrad(['#5A00FF', '#9B30FF', '#5A00FF']), speed: 30, bright: 40, fadeIn: 0.15, fadeOut: 0.3}); }); }
+    // 15. golf rond het plafond die precies één maat duurt
+    secs.forEach(x => { if(x.type !== 'high') return; for(let t = abs(x.t0) + bl4, k = 0; t < abs(x.t1) - bl4; t += bl4 * 4, k++)
+      add('led-x', t, bl4, {pattern: 'paint', anim: 'move', pix: pixComet(sig[k % 2], 10), speed: Math.max(1, Math.min(100, Math.round((paintLen() / bl4 - 1) / 29 * 100))), bright: 60, fadeOut: bl}); });
+    // 16. titel-intro: de letters van de titel bepalen de kleuren van de eerste seconden
+    { const T = (currentCartridge.title || String(sc.songId)).replace(/\s/g, '').slice(0, 6) || 'RIG', cols = Array.from(T, ch => { const h = (ch.charCodeAt(0) * 47 % 360) / 360, c = hsvToRgb(h, 1, 1); return rgbToHex(c[0], c[1], c[2]); });
+      add('led-x', sc.start + 0.35, Math.min(3, sc.dur * 0.1), {pattern: 'paint', anim: 'stack', pix: pixGrad(cols.length > 1 ? cols : [cols[0], sig[0]]), bright: 70, fadeOut: 0.8}); }
     noWhite(cues, () => rgbToHsv(...hexToRgb(sig[0]))[0]);
   }
   async function runAuto(opts = {}){
@@ -5968,7 +6048,7 @@ button:focus-visible,
           lead: currentCartridge.autoLead !== false, pulse: PULSE_AMT > 0, wheel: wheel ? wheel.c : null,
           songHue: ((strSeed(sc.songId + ':' + seed) % 41) - 20) + (seed - 1) * 23});
         autoPolishSong(res.cues, an, sc, styleKey, dens, rnd);
-        autoExtras(res.cues, an, sc, rnd, {wow: !!currentCartridge.autoWow});
+        autoExtras(res.cues, an, sc, rnd, {wow: !!currentCartridge.autoWow, style: styleKey});
         res.genre = genre.name; res.styleKey = styleKey;
         // elk geluidje van dit liedje naar de tijdlijn (alleen binnen het blok van het liedje)
         if(PULSE_AMT > 0 && an.pulses){
@@ -6955,6 +7035,7 @@ button:focus-visible,
           <button type="button" class="libx-btn sm" data-act="tags" title="Categorieën">#</button>
           <button type="button" class="libx-btn sm" data-act="rename" title="Naam en artiest">✏️</button>
           <button type="button" class="libx-btn sm" data-act="dup" title="Kopie maken">⧉</button>
+          <button type="button" class="libx-btn sm" data-act="peek" title="10 seconden beluisteren">🔊</button>
           <button type="button" class="libx-btn sm" data-act="export" title="Alleen deze show exporteren">⬇</button>
           <button type="button" class="libx-btn sm danger" data-act="del" title="Verwijderen">🗑</button>
         </div>
@@ -6968,7 +7049,7 @@ button:focus-visible,
     bar.innerHTML = n ? `<b>${n} geselecteerd</b>
       <button type="button" class="libx-btn sm" data-act="selmove">📁 Naar map…</button>
       <button type="button" class="libx-btn sm" data-act="seltag">＃ Categorie toevoegen…</button>
-      <button type="button" class="libx-btn sm" data-act="selauto">⚡ Opnieuw AUTO maken</button><button type="button" class="libx-btn sm" data-act="selstyle" title="De AUTO-instellingen van de show die nu open staat overnemen">🎨 Stijl van open show overnemen</button>
+      <button type="button" class="libx-btn sm" data-act="selauto">⚡ Opnieuw AUTO maken</button><button type="button" class="libx-btn sm" data-act="selmix" title="Het licht van de gekozen show zachtjes mee in de open show mengen">🔀 Mix in open show</button><button type="button" class="libx-btn sm" data-act="selstyle" title="De AUTO-instellingen van de show die nu open staat overnemen">🎨 Stijl van open show overnemen</button>
       <button type="button" class="libx-btn sm" data-act="selexport">⬇ Exporteren</button>
       <button type="button" class="libx-btn sm danger" data-act="seldel">🗑 Verwijderen</button>
       <button type="button" class="libx-btn sm ghost" data-act="selnone">✕ Selectie wissen</button>`
@@ -7042,6 +7123,16 @@ button:focus-visible,
       const t = prompt('Naam van de show:', m.title || ''); if(t === null) return;
       const a = prompt('Artiest:', m.artist || ''); if(a === null) return;
       await libUpdateShows([id], c => { c.title = t.trim(); c.artist = a.trim(); });
+    }else if(act === 'peek'){
+      if(window.__peek){ try{ window.__peek.stop(); }catch(e){} window.__peek = null; return; }
+      const cart = await libGet(id), sg = cart && (cart.songs || [])[0]; if(!sg){ toast('Geen liedje in deze show'); return; }
+      const sv = await getAudioFile(sg.id); if(!sv){ toast('Audio niet gevonden'); return; }
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const buf = await audioCtx.decodeAudioData((sv.arrayBuffer || await sv.blob.arrayBuffer()).slice(0)), src = audioCtx.createBufferSource(), g = audioCtx.createGain();
+      src.buffer = buf; src.connect(g); g.connect(audioCtx.destination); const t0 = audioCtx.currentTime;
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.8, t0 + 0.4); g.gain.setValueAtTime(0.8, t0 + 9.2); g.gain.linearRampToValueAtTime(0, t0 + 10);
+      src.start(t0, Math.max(0, buf.duration * 0.35), 10); window.__peek = src; src.onended = () => { if(window.__peek === src) window.__peek = null; };
+      toast('🔊 10 s van ' + (cart.title || sg.name) + ' (nog eens klikken = stop)');
     }else if(act === 'dup'){
       const cart = await libGet(id); if(!cart) return;
       cart.id = uid(); cart.title = (cart.title || 'Show') + ' (kopie)'; cart.savedAt = Date.now();
@@ -7069,6 +7160,10 @@ button:focus-visible,
     }
     else if(act === 'selexport') libBatchExport(lib.metas.filter(m => ids.includes(m.id)));
     else if(act === 'selauto') libBatchReauto(ids);
+    else if(act === 'selmix'){ const other = ids.find(x => x !== currentCartridge.id); if(!other){ toast('Kies een andere show dan de open show'); return; }
+      const c2 = await libGet(other); if(!c2) return; const T = totalDuration(); let n = 0;
+      (c2.cues || []).filter(c => isLedLane(c) && c.start < T).forEach(c => { const cp = JSON.parse(JSON.stringify(c)); cp.id = uid(); cp.bright = Math.round((cp.bright || 100) * 0.55); cp.mixed = true; currentCartridge.cues.push(cp); n++; });
+      noWhite(currentCartridge.cues.filter(isLedLane), () => 0.8); renderCues(); pushHistory(); toast('🔀 ' + n + ' lichtblokken van "' + (c2.title || 'show') + '" meegemengd (Ctrl+Z = terug)'); }
     else if(act === 'selstyle'){ const st = {keep: false}; LEARN_KEYS.concat(['autoLead', 'safeLight', 'autoPulse']).forEach(k => { if(currentCartridge[k] !== undefined) st[k] = currentCartridge[k]; }); libBatchReauto(ids, st); }
     else if(act === 'seldel'){
       if(!confirm(ids.length + ' shows definitief verwijderen? Dit kan niet ongedaan gemaakt worden.')) return;
@@ -7330,7 +7425,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v74';
+  const EDITOR_VERSION = 'v75';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -7405,6 +7500,10 @@ button:focus-visible,
   function vrOnData(conn, d){
     if(!d || !d.type) return;
     if(d.type === 'hello'){ vrSendShow(conn); return; }
+    if(d.type === 'remote'){                       // 🥽 VR-bril als afstandsbediening
+      if(d.c === 'editor-play'){ playBtn.click(); return; }
+      if(!rigLink.ready || !rigLink.win || rigLink.win.closed){ toast('🥽 Afstandsbediening: verbind de editor eerst met de RIG (📡 RIG live)'); return; }
+      rigPost({t: 'cmd', q: 'c=' + String(d.c || '').replace(/[^a-z]/g, '')}); toast('🥽 ' + d.c, 1000); return; }
     if(d.showId && d.showId !== currentCartridge.id) return;
     if(d.type === 'add'){ (d.cues || []).forEach(c => { c.vr = true; currentCartridge.cues.push(c); }); }
     else if(d.type === 'remove'){ const ids = new Set(d.ids || []); currentCartridge.cues = currentCartridge.cues.filter(c => !ids.has(c.id)); }
@@ -7589,6 +7688,69 @@ button:focus-visible,
   $('vrImportFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if(f) importFromVR(f); });
 
   $('exportBtn').addEventListener('click', exportEspCompact);
+
+  // ===== v75: sjablonen, rustiger-penseel, minikaart, simpele stand, 3D-kamer =====
+  function calmHere(){
+    const t0 = currentTimeNow() - 4, t1 = t0 + 8; let n = 0;
+    currentCartridge.cues = currentCartridge.cues.filter(c => { if(!isLedLane(c) || c.start + c.dur < t0 || c.start > t1) return true;
+      if(c.pattern === 'strobe' || c.anim === 'strobe' || (c.lane === 'led-hits' && c.dur < 0.25 && (c.bright || 100) < 80)){ n++; return false; }
+      c.bright = Math.max(5, Math.round((c.bright || 100) * 0.6)); n++; return true; });
+    renderCues(); pushHistory(); drawMiniMap(); toast('🌙 ' + n + ' blokken rond de afspeelkop rustiger gemaakt (Ctrl+Z = terug)');
+  }
+  let miniT = null;
+  function drawMiniMap(){
+    const cv = $('miniMap'); if(!cv) return; const W = cv.clientWidth || 800; cv.width = W; cv.height = 22;
+    const g = cv.getContext('2d'), T = totalDuration() || 1, led = currentCartridge.cues.filter(isLedLane), N = 12, cols = Math.min(400, W);
+    g.fillStyle = '#0a0b0f'; g.fillRect(0, 0, W, 22);
+    for(let i = 0; i < cols; i++){ const t = (i + 0.5) / cols * T, b = ledFrame(led.filter(c => c.start <= t && c.start + c.dur > t), t, N);
+      let r = 0, gg = 0, bl = 0; for(let j = 0; j < N; j++){ r += b[j * 3]; gg += b[j * 3 + 1]; bl += b[j * 3 + 2]; }
+      g.fillStyle = `rgb(${Math.min(255, r / N) | 0},${Math.min(255, gg / N) | 0},${Math.min(255, bl / N) | 0})`; g.fillRect(i * W / cols, 0, W / cols + 1, 22); }
+    (currentCartridge.cues || []).filter(c => c.lane === 'song').forEach(c => { g.fillStyle = '#ffffff55'; g.fillRect(c.start / T * W, 0, 1, 22); });
+  }
+  function scheduleMiniMap(){ clearTimeout(miniT); miniT = setTimeout(drawMiniMap, 1500); }
+  function openRoom(){
+    if($('room3d')) return;
+    const m = document.createElement('div'); m.className = 'rig-modal'; m.id = 'room3d';
+    m.innerHTML = `<div class="rig-card" style="max-width:1000px;width:92vw"><div class="rig-card-head"><div><div class="rig-kicker">3D</div><h3>🏠 Je show in een kamer</h3></div><span class="close-x" data-x>✕</span></div>
+      <canvas id="roomCv" style="width:100%;height:56vh;border-radius:14px;background:#000"></canvas>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button type="button" class="auto-big" id="roomPlay" style="width:auto;padding:10px 22px">▶ / ❚❚</button><span class="led-cap">De strip hangt rondom aan het plafond. Sleep om rond te kijken.</span></div></div>`;
+    document.body.appendChild(m);
+    const cv = $('roomCv'), g = cv.getContext('2d'); let yaw = 0.5, drag = null, raf = 0;
+    cv.addEventListener('pointerdown', e => drag = e.clientX); addEventListener('pointerup', () => drag = null);
+    cv.addEventListener('pointermove', e => { if(drag !== null){ yaw += (e.clientX - drag) * 0.006; drag = e.clientX; } });
+    $('roomPlay').onclick = () => playBtn.click();
+    const close = () => { cancelAnimationFrame(raf); m.remove(); };
+    m.addEventListener('click', e => { if(e.target === m || e.target.closest('[data-x]')) close(); });
+    const draw = () => {
+      if(!$('room3d')) return; const W = cv.width = cv.clientWidth, H = cv.height = cv.clientHeight, t = currentTimeNow(), N = ledLights(stripCfg());
+      const b = ledFrame(currentCartridge.cues.filter(c => isLedLane(c) && c.start <= t && c.start + c.dur > t), t, N);
+      const L = 4, D = 4, Hh = 2.6, cam = [0, 1.3, 0];
+      const P = (x, y, z) => { const dx = x - cam[0], dy = y - cam[1], dz = z - cam[2], c = Math.cos(-yaw), s2 = Math.sin(-yaw), rx = dx * c - dz * s2, rz = dx * s2 + dz * c + 4.6;
+        return rz < 0.1 ? null : [W / 2 + rx / rz * W * 0.42, H * 0.55 - dy / rz * W * 0.42]; };
+      g.fillStyle = '#050508'; g.fillRect(0, 0, W, H);
+      let ar = 0, ag = 0, ab = 0; for(let j = 0; j < N; j++){ ar += b[j * 3]; ag += b[j * 3 + 1]; ab += b[j * 3 + 2]; } ar /= N; ag /= N; ab /= N;
+      const wall = (pts, k) => { const q = pts.map(p => P(...p)); if(q.some(x => !x)) return; g.beginPath(); q.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath();
+        g.fillStyle = `rgb(${Math.min(255, 26 + 30 * k + ar * k) | 0},${Math.min(255, 26 + 30 * k + ag * k) | 0},${Math.min(255, 32 + 30 * k + ab * k) | 0})`; g.fill(); g.strokeStyle = '#ffffff22'; g.stroke(); };
+      wall([[-L / 2, 0, D / 2], [L / 2, 0, D / 2], [L / 2, 0, -D / 2], [-L / 2, 0, -D / 2]], 0.18);
+      wall([[-L / 2, 0, -D / 2], [L / 2, 0, -D / 2], [L / 2, Hh, -D / 2], [-L / 2, Hh, -D / 2]], 0.4);
+      wall([[-L / 2, 0, D / 2], [-L / 2, 0, -D / 2], [-L / 2, Hh, -D / 2], [-L / 2, Hh, D / 2]], 0.32);
+      wall([[L / 2, 0, -D / 2], [L / 2, 0, D / 2], [L / 2, Hh, D / 2], [L / 2, Hh, -D / 2]], 0.32);
+      const per = 2 * (L + D) - 0.4, y = Hh - 0.05;
+      for(let j = 0; j < N; j++){ let u = j / N * per, x, z; const l = L - 0.2, d = D - 0.2;
+        if(u < l){ x = -l / 2 + u; z = -d / 2; } else if((u -= l) < d){ x = l / 2; z = -d / 2 + u; } else if((u -= d) < l){ x = l / 2 - u; z = d / 2; } else { u -= l; x = -l / 2; z = d / 2 - u; }
+        const p = P(x, y, z); if(!p) continue; const r = Math.min(255, b[j * 3]) | 0, gg = Math.min(255, b[j * 3 + 1]) | 0, bb = Math.min(255, b[j * 3 + 2]) | 0;
+        if(r + gg + bb < 6){ g.fillStyle = '#333'; g.fillRect(p[0] - 2, p[1] - 1, 4, 2); continue; } const gr = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], 40); gr.addColorStop(0, `rgba(${r},${gg},${bb},.85)`); gr.addColorStop(1, `rgba(${r},${gg},${bb},0)`);
+        g.fillStyle = gr; g.fillRect(p[0] - 40, p[1] - 40, 80, 80); g.fillStyle = `rgb(${r},${gg},${bb})`; g.fillRect(p[0] - 3, p[1] - 2, 6, 4); }
+      raf = requestAnimationFrame(draw); };
+    draw();
+  }
+  function setSimple(on){ document.body.classList.toggle('simple-mode', on); try{ localStorage.setItem('rig-simple', on ? '1' : ''); }catch(e){} const b = $('toolSimple'); if(b) b.innerHTML = on ? '🧩 <span>Alles tonen</span>' : '🧩 <span>Simpel</span>'; }
+  setTimeout(() => {
+    [['toolTpl', openTemplates], ['toolCalm', calmHere], ['toolRoom', openRoom], ['toolSimple', () => setSimple(!document.body.classList.contains('simple-mode'))]].forEach(([id, fn]) => { const el = $(id); if(el) el.addEventListener('click', fn); });
+    const mm = $('miniMap'); if(mm) mm.addEventListener('click', e => { const r = mm.getBoundingClientRect(); seekTo((e.clientX - r.left) / r.width * (totalDuration() || 1)); });
+    try{ if(localStorage.getItem('rig-simple')) setSimple(true); }catch(e){}
+    drawMiniMap();
+  }, 0);
   $('autoBtn').addEventListener('click', openAutoPanel);
   if(/[?&]mic=1/.test(location.search)) setTimeout(() => { openLivePanel(); toast('Tik op 🎤 om de telefoonmicrofoon te gebruiken', 6000); }, 800);
   $('fxBtn').addEventListener('click', openFxLibrary);
@@ -9320,12 +9482,16 @@ button:focus-visible,
     const drop = now < S.dropUntil;
     // KICK
     if(fK > 0.22 && kn > 0.55 && now - S.lastKick > 110){
+      if(S.lastKick && now - S.lastKick < 1200) S.ibi = (S.ibi || 500) * 0.85 + (now - S.lastKick) * 0.15;   // 7. tempo volgen
       S.lastKick = now; S.beats++; S.side = 1 - S.side;
       if(S.beats % 32 === 0) S.pal++;                                      // elke 32 tellen een nieuw palet
       if(S.beats % 8 === 0) S.hueOff = (S.hueOff + 0.04) % 1;
     }
     // SNARE: 2 kometen vanuit het midden
     if(fS > 0.25 && sN > 0.6 && now - S.lastSnare > 140){ S.lastSnare = now; S.comets.push({p: (N - 1) / 2, v: 70, col: C(1)}, {p: (N - 1) / 2, v: -70, col: C(1)}); if(S.comets.length > 10) S.comets.splice(0, 2); }
+    // 3. kaarsjes uitblazen (microfoon): lang breed geruis = verjaardagsvuurwerk
+    if(liveA.mic){ const blow = hN > 0.75 && sN > 0.75 && kn > 0.45 && rms > 0.02; S.blowT = blow ? (S.blowT || 0) + 0.05 : 0;
+      if(S.blowT > 0.35 && now > (S.bdayUntil || 0)){ S.bdayUntil = now + 7000; S.blowT = 0; } }
     const out = new Float32Array(N * 3), add = (j, c, m) => { if(j < 0 || j >= N) return; out[j * 3] += c[0] * m; out[j * 3 + 1] += c[1] * m; out[j * 3 + 2] += c[2] * m; };
     // RUSTIG LIEDJE (weinig kicks): een vloeiende, ademende golf die de melodie volgt, zodat het ook dan mooi meedoet
     const mel = band(250, 2000); P.m = Math.max(mel, (P.m || 0.05) * 0.997); const mN = mel / (P.m + 1e-4);
@@ -9344,7 +9510,8 @@ button:focus-visible,
     // bas-gloed op de randen
     const bc = C(2); for(let j = 0; j < N; j++){ const x = j / (N - 1), edge = Math.max(0, 1 - x * 4) + Math.max(0, 1 - (1 - x) * 4); add(j, bc, edge * kn * kn * 0.7); }
     // kometen
-    S.comets = S.comets.filter(c => { c.p += c.v * 0.05; for(let j = 0; j < N; j++){ const d = (j - c.p) * Math.sign(c.v); if(d <= 0 && d > -8) add(j, c.col, Math.exp(d / 2.5)); } return c.p > -10 && c.p < N + 10; });
+    const tempoK = Math.max(0.6, Math.min(2.2, 500 / (S.ibi || 500)));      // sneller liedje = snellere kometen
+    S.comets = S.comets.filter(c => { c.p += c.v * 0.05 * tempoK; for(let j = 0; j < N; j++){ const d = (j - c.p) * Math.sign(c.v); if(d <= 0 && d > -8) add(j, c.col, Math.exp(d / 2.5)); } return c.p > -10 && c.p < N + 10; });
     // ringen (drop)
     S.rings = S.rings.filter(r => { r.age += 0.05; if(r.age < 0) return true; const rad = r.age * r.sp, a = r.str * Math.exp(-r.age * 1.6); for(let j = 0; j < N; j++){ const q = (Math.abs(j - r.c) - rad) / 2.5; add(j, r.col, a * Math.exp(-q * q)); } return a > 0.02; });
     // hihat-fonkels
@@ -9355,6 +9522,8 @@ button:focus-visible,
       for(let j = 0; j < N; j++){ const d = Math.abs(j - (N - 1) / 2) * 2; if(d < fill) add(j, c, 0.5 * blink * S.build); } }
     // drop: alles op volle kracht met een draaiende jacht
     if(drop){ const c = C(1); const pos = (t * 40) % N; for(let j = 0; j < N; j++){ const d = Math.min(Math.abs(j - pos), N - Math.abs(j - pos)); if(d < 4) add(j, c, 1 - d / 4); } }
+    if(now < (S.bdayUntil || 0)){ const k = (S.bdayUntil - now) / 7000;
+      for(let j = 0; j < N; j++){ const c = hsvToRgb(frac(j / N + t * 0.4), 1, 1); add(j, c, 0.35 * k + (Math.random() < 0.12 ? 0.8 * k : 0)); } }
     let hex = '';
     for(let j = 0; j < N; j++){                                   // nooit wit: als kleuren optellen tot bijna wit, de hoofdkleur terug vol maken
       let r = Math.min(255, out[j * 3] + S.fx[j * 3]), g = Math.min(255, out[j * 3 + 1] + S.fx[j * 3 + 1]), b = Math.min(255, out[j * 3 + 2] + S.fx[j * 3 + 2]);
@@ -9589,7 +9758,12 @@ button:focus-visible,
     race:    {name: '🏎️ Race', amb: 0.45, speed: 1, boom: 0.7},
     horror:  {name: '👻 Horror', amb: 0.15, gun: 0.6, boom: 1, scare: 1, dmg: 1},
     rustig:  {name: '🌙 Alleen sfeer (Ambilight)', amb: 0.5},
-    film:    {name: '🎬 Film live', amb: 0.45, boom: 0.7}
+    film:    {name: '🎬 Film live', amb: 0.45, boom: 0.7, sub: 1},
+    sport:   {name: '⚽ Voetbal / sport', amb: 0.3, sport: 1, sub: 1},
+    space:   {name: '🚀 Ruimte / sterren', amb: 0.25, space: 1, boom: 0.8, sub: 1},
+    water:   {name: '🌊 Onderwater', amb: 0.25, water: 1, sub: 1},
+    ritme:   {name: '🎸 Muziekgame (elke noot een flits)', amb: 0.25, notes: 1},
+    blok:    {name: '⛏️ Minecraft / blokjes', amb: 0.5, blocky: 1, boom: 1}
   };
   async function gameStart(kind){
     try{
@@ -9623,7 +9797,8 @@ button:focus-visible,
     const g = G.cv.getContext('2d', {willReadFrequently: true}); g.drawImage(G.v, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data;
     // AMBILIGHT: de randen van het beeld rond je plafond (boven, rechts, onder, links)
     const ring = [];
-    for(let x = 0; x < 32; x++) ring.push([x, 0]); for(let y = 1; y < 18; y++) ring.push([31, y]); for(let x = 30; x >= 0; x--) ring.push([x, 17]); for(let y = 16; y > 0; y--) ring.push([0, y]);
+    const BOT = (P.sub || G.filmy) ? 13 : 17;            // 66. ondertitels (wit, onderaan) niet meenemen
+    for(let x = 0; x < 32; x++) ring.push([x, 0]); for(let y = 1; y < BOT + 1; y++) ring.push([31, y]); for(let x = 30; x >= 0; x--) ring.push([x, BOT]); for(let y = BOT - 1; y > 0; y--) ring.push([0, y]);
     const out = new Float32Array(N * 3);
     let red = 0, lum = 0;
     for(let i = 0; i < d.length; i += 4){ const r = d[i], gg = d[i + 1], b = d[i + 2]; lum += Math.max(r, gg, b); if(r > 140 && r > gg * 1.8 && r > b * 1.8) red++; }
@@ -9633,6 +9808,7 @@ button:focus-visible,
       const c = satCol((d[i] + d[i2]) / 2, (d[i + 1] + d[i2 + 1]) / 2, (d[i + 2] + d[i2 + 2]) / 2, 0.2), m = P.amb * Math.min(1, 0.25 + lum * 1.5);
       out[j * 3] = c[0] * m; out[j * 3 + 1] = c[1] * m; out[j * 3 + 2] = c[2] * m;
     }
+    if(P.blocky){ const B = 5; for(let j0 = 0; j0 < N; j0 += B){ const k = Math.min(N - 1, j0 + 2); for(let j = j0; j < Math.min(N, j0 + B); j++){ out[j * 3] = out[k * 3]; out[j * 3 + 1] = out[k * 3 + 1]; out[j * 3 + 2] = out[k * 3 + 2]; } } }   // 73. blokjes
     // GELUID: schoten (kort, scherp, breed) en explosies (zware bas die blijft hangen)
     if(G.an){
       G.an.getByteFrequencyData(G.fd); G.an.getFloatTimeDomainData(G.td);
@@ -9644,11 +9820,13 @@ button:focus-visible,
         G.lastHit = now;
         if(P.gun && hi > 0.18 && crest > 3) G.gun = P.gun;                          // 💥 SCHOT: grote felle RODE flits
         else if(P.boom && lo > 0.45) G.boom = P.boom;                               // 🔥 EXPLOSIE: oranje/geel, rommelt na
-        else if(P.scare && rms > G.peak * 0.7) G.boom = 1;                          // 👻 schrikmoment
+        else if(P.scare && rms > G.peak * 0.7){ G.dark = now + 350; G.boom = 1; }     // 👻 67. schrik: eerst even pikdonker, dan BOEM
         else G.beat = 0.6;
       }
       if(G.boom > 0.3 && lo > 0.5) G.boom = Math.min(1, G.boom + 0.02);               // bas blijft = explosie duurt langer
       G.lo = lo;
+      if(P.notes && onset){ let cen = 0, tot = 0; for(let i = 2; i < G.fd.length; i++){ cen += i * G.fd[i]; tot += G.fd[i]; } G.note = {h: Math.min(0.85, (cen / (tot + 1)) / 120), a: 1}; }   // 72
+      if(P.sport){ G.roar = (G.roar || 0) * 0.97 + (rms > G.peak * 0.6 && hi > 0.12 ? 0.06 : 0); if(G.roar > 0.9 && now > (G.goalUntil || 0)) G.goalUntil = now + 5000; }    // 69. gejuich = goal
     }
     // BEELD: plots veel rood = je wordt geraakt; plots heel fel = flashbang/explosie op het scherm
     if(P.dmg && red - G.prevRed > 0.12) G.dmg = 1;
@@ -9666,10 +9844,18 @@ button:focus-visible,
       if(gold > 0.35 && (G.prevGold || 0) < 0.2) G.win = 1; G.prevGold = gold; }
     if(G.win > 0.02){ const t = now / 1000; for(let j = 0; j < N; j++){ const q = 0.5 + 0.5 * Math.sin(j * 0.7 - t * 9); add(j, q > 0.5 ? [255, 170, 0] : [255, 110, 0], G.win * (0.5 + 0.6 * q)); } G.win *= 0.985; }
     if(G.beat > 0.02){ for(let j = 0; j < N; j++) add(j, [120, 0, 255], G.beat * 0.4); G.beat *= 0.85; }
+    const tS = now / 1000;
+    if(P.sport){ for(let j = 0; j < N; j++) add(j, [0, 160, 40], 0.18); if(now < (G.goalUntil || 0)){ const k = (G.goalUntil - now) / 5000, p = 1 - k; for(let j = 0; j < N; j++){ const d = Math.abs(j - (N - 1) / 2) / (N / 2), q = (d - (p * 3 % 1)) / 0.15; add(j, [255, 170, 0], Math.exp(-q * q) + 0.3 * k); } } }
+    if(P.space){ for(let j = 0; j < N; j++){ const hh = ledHash(j * 13 + 7); if(hh > 0.7) add(j, hh > 0.85 ? [80, 60, 255] : [0, 140, 255], 0.15 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(tS * 2 + hh * 30), 4)); } }
+    if(P.water){ for(let j = 0; j < N; j++){ const w = 0.5 + 0.5 * Math.sin(j / N * 12 - tS * 1.5) * Math.sin(j / N * 5 + tS * 0.7); add(j, w > 0.5 ? [0, 120, 255] : [0, 200, 180], 0.15 + 0.35 * w); } }
+    if(G.note && G.note.a > 0.03){ const c = hsvToRgb(G.note.h, 1, 1), ctr = Math.round(G.note.h * (N - 1)); for(let j = 0; j < N; j++){ const d = Math.abs(j - ctr); if(d < 6) add(j, c, G.note.a * (1 - d / 6)); } G.note.a *= 0.85; }
+    if(now < (G.dark || 0)) out.fill(0);
     // nooit wit (behalve wat de game zelf rood/oranje vraagt): bijna-witte lichtjes terug kleur geven
     for(let j = 0; j < N; j++){ let r = Math.min(255, out[j * 3]), g2 = Math.min(255, out[j * 3 + 1]), b = Math.min(255, out[j * 3 + 2]); const M = Math.max(r, g2, b), m = Math.min(r, g2, b);
       if(M > 40 && m / M > 0.4){ const k = (m - 0.25 * M) / (M - m + 1e-6); r += (r - M) * k; g2 += (g2 - M) * k; b += (b - M) * k; const m2 = Math.min(r, g2, b); if(m2 < 0){ r -= m2; g2 -= m2; b -= m2; } }
       out[j * 3] = r; out[j * 3 + 1] = g2; out[j * 3 + 2] = b; }
+    if(G.replay){ const fr = G.replay.f[G.replay.i++]; if(fr) out.set(fr); if(G.replay.i >= G.replay.f.length) G.replay = null; }
+    else { (G.hist = G.hist || []).push(Float32Array.from(out)); if(G.hist.length > 1800) G.hist.shift(); }       // 75. laatste 30 s bijhouden
     linkFrame(toHex(out));
     const cv = $('mediaStrip'); if(cv){ const g3 = cv.getContext('2d'), w = cv.width / N; for(let j = 0; j < N; j++){ g3.fillStyle = `rgb(${out[j * 3] | 0},${out[j * 3 + 1] | 0},${out[j * 3 + 2] | 0})`; g3.fillRect(j * w, 0, w + 1, cv.height); } }
     G.raf = requestAnimationFrame(gameLoop);
@@ -9711,7 +9897,9 @@ button:focus-visible,
     if($('gStop')) $('gStop').onclick = gameStop;
     if($('gScreen')) $('gScreen').onclick = () => gameStart('screen');
     if($('gCap')) $('gCap').onclick = () => gameStart('capture');
-    { const gp = $('gameProf'), wb = document.createElement('button'); wb.type = 'button'; wb.className = 'inspector-mini-btn'; wb.style.marginTop = '8px'; wb.textContent = '🏆 Gewonnen! (of toets W)'; wb.onclick = () => { if(media.game) media.game.win = 1; else toast('Start eerst de game-modus'); }; gp.after(wb); }
+    { const gp = $('gameProf'), wb = document.createElement('button'); wb.type = 'button'; wb.className = 'inspector-mini-btn'; wb.style.marginTop = '8px'; wb.textContent = '🏆 Gewonnen! (of toets W)'; wb.onclick = () => { if(media.game) media.game.win = 1; else toast('Start eerst de game-modus'); }; gp.after(wb);
+      const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'inspector-mini-btn'; rb.style.marginTop = '8px'; rb.style.marginLeft = '6px'; rb.textContent = '⏪ Highlight: laatste 30 s opnieuw';
+      rb.onclick = () => { const G = media.game; if(!G || !G.hist || !G.hist.length){ toast('Start eerst de game-modus'); return; } G.replay = {f: G.hist.slice(), i: 0}; toast('⏪ Highlight speelt af op de strip'); }; wb.after(rb); }
     $('gameProf').onchange = e => { if(media.game){ media.game.prof = e.target.value === 'auto' ? media.game.prof : e.target.value; media.game.auto = e.target.value === 'auto'; } };
   }
   [['toolMedia', openMediaPanel]].forEach(([id, fn]) => { const el = $(id); if(el) el.addEventListener('click', fn); });
