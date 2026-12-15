@@ -36,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie 2026-12-15 · v68</div>
+  <div class="ver">versie 2026-12-15 · v69</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -172,7 +172,9 @@
       if(a === 'zoom' && (pos < -0.5 || pos > N - 0.5)) continue;
       pos = ((pos % N) + N) % N;
       const i0 = Math.floor(pos), f = pos - i0, c0 = px(i0), c1 = px((i0 + 1) % N);
-      let c = [c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f];
+      const h0 = rgbToHsv(c0[0], c0[1], c0[2]), h1 = rgbToHsv(c1[0], c1[1], c1[2]); let dh = Math.abs(h0[0] - h1[0]); if(dh > 0.5) dh = 1 - dh;
+      const far = h0[2] > 0.02 && h1[2] > 0.02 && dh > 0.12;          // twee heel verschillende kleuren nooit mengen (geeft grijs/wit)
+      let c = far ? (f < 0.5 ? c0.slice() : c1.slice()) : [c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f];
       if(c[0] < 0.5 && c[1] < 0.5 && c[2] < 0.5) continue;
       const x = cue.reverse ? N - 1 - j : j;
       let lvl = gl;
