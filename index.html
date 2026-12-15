@@ -52,7 +52,7 @@ body{
 
 .rig{
   display:grid;
-  grid-template-columns:220px 1fr;
+  grid-template-columns:268px 1fr;
   grid-template-rows:1fr auto;
   height:100vh;
   width:100vw;
@@ -1846,6 +1846,19 @@ button:focus-visible,
   .rig-modal .rig-card{max-width:96vw!important;max-height:92vh;overflow:auto;}
   .seg{flex-wrap:wrap;}
 }
+
+/* v72: ruimere, open editor */
+.sidebar{overflow-y:auto!important;overflow-x:hidden!important}
+.rig-tools{width:auto!important;box-sizing:border-box}.rig-tools>*{min-width:0;box-sizing:border-box;width:auto!important;margin:0!important}
+.sidebar .new-cart-btn{margin:8px 16px!important;padding:14px 16px!important;border-radius:12px!important}
+.rig-tools .inspector-mini-btn{display:flex;align-items:center;gap:8px;justify-content:flex-start;padding:11px 12px!important;border-radius:11px!important;font-size:13px!important;min-height:42px;text-align:left}
+.rig-tools .inspector-mini-btn span{font-family:system-ui,sans-serif;font-weight:600;letter-spacing:0;text-transform:none}
+.rig-tools #toolMedia,.rig-tools #toolLive{justify-content:center;font-size:14px!important;min-height:48px}
+.topbar,.header,.cart-head{padding-left:28px!important;padding-right:28px!important}
+.rig-card{padding:24px!important}
+.auto-level{margin:12px 0!important}
+.seg button{padding:8px 12px!important}
+@media (max-width:900px){.rig{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -1862,17 +1875,17 @@ button:focus-visible,
     <div class="new-cart-btn lib-open-btn" id="libOpenBtn">📚 Bibliotheek &amp; mappen</div>
     <div class="new-cart-btn lib-open-btn" id="sdAllBtn" style="background:linear-gradient(130deg,#00b97a,#2fa8ff);color:#fff;font-weight:800" title="Zet alle shows uit je bibliotheek in één keer op de SD-kaart (kies in Chrome/Edge de SD-kaart zelf)">💾 Alles naar SD-kaart</div>
     <div class="new-cart-btn lib-open-btn" id="rigLiveBtn" style="background:linear-gradient(130deg,#7b4dff,#2fa8ff);color:#fff;font-weight:800" title="Show via wifi naar de RIG sturen, of live meekijken op de echte strip">📡 RIG live</div>
-    <div class="rig-tools" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0">
-      <button type="button" class="inspector-mini-btn" id="toolMoment" title="Groot speciaal effect op de afspeelkop (toets M)">✨</button>
-      <button type="button" class="inspector-mini-btn" id="toolPolish" title="Mooier maken: geen wit, minder herhaling">🪄</button>
-      <button type="button" class="inspector-mini-btn" id="toolScore" title="Score: hoe episch is je show? (toets S)">📊</button>
-      <button type="button" class="inspector-mini-btn" id="toolFx" title="Effecten-bibliotheek (toets E)">🎛️</button>
-      <button type="button" class="inspector-mini-btn" id="toolKeys" title="Sneltoetsen (toets ?)">⌨️</button>
-      <button type="button" class="inspector-mini-btn" id="toolBig" title="Grotere letters aan/uit">🔍</button>
-      <button type="button" class="inspector-mini-btn" id="toolTour" title="Rondleiding">❓</button>
-      <button type="button" class="inspector-mini-btn" id="toolMarks" title="Markeringen: drop, refrein, brug...">🏷️</button>
-      <button type="button" class="inspector-mini-btn" id="toolAB" title="Vergelijk 2 versies (A/B)">🅰️🅱️</button>
- <button type="button" class="inspector-mini-btn" id="toolMedia" title="Films kijken en gamen met licht" style="grid-column:span 4;background:linear-gradient(130deg,#ff2d7a,#7b4dff);color:#fff;font-weight:800">🎬 Film & 🎮 Game</button>
+    <div class="rig-tools" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 16px">
+      <button type="button" class="inspector-mini-btn" id="toolMoment" title="Groot speciaal effect op de afspeelkop (toets M)">✨ <span>Moment</span></button>
+      <button type="button" class="inspector-mini-btn" id="toolPolish" title="Mooier maken: geen wit, minder herhaling">🪄 <span>Mooier</span></button>
+      <button type="button" class="inspector-mini-btn" id="toolScore" title="Score: hoe episch is je show? (toets S)">📊 <span>Score</span></button>
+      <button type="button" class="inspector-mini-btn" id="toolFx" title="Effecten-bibliotheek (toets E)">🎛️ <span>Effecten</span></button>
+      <button type="button" class="inspector-mini-btn" id="toolKeys" title="Sneltoetsen (toets ?)">⌨️ <span>Sneltoetsen</span></button>
+      <button type="button" class="inspector-mini-btn" id="toolBig" title="Grotere letters aan/uit">🔍 <span>Grote letters</span></button>
+      <button type="button" class="inspector-mini-btn" id="toolTour" title="Rondleiding">❓ <span>Rondleiding</span></button>
+      <button type="button" class="inspector-mini-btn" id="toolMarks" title="Markeringen: drop, refrein, brug...">🏷️ <span>Markeringen</span></button>
+      <button type="button" class="inspector-mini-btn" id="toolAB" title="Vergelijk 2 versies (A/B)">🅰️🅱️ <span>A/B</span></button>
+ <button type="button" class="inspector-mini-btn" id="toolMedia" title="Films kijken en gamen met licht" style="grid-column:span 2;background:linear-gradient(130deg,#ff2d7a,#7b4dff);color:#fff;font-weight:800">🎬 Film & 🎮 Game</button>
       <button type="button" class="inspector-mini-btn" id="toolLive" title="Live met Spotify / SoundCloud / YouTube" style="grid-column:span 2;background:linear-gradient(130deg,#1db954,#ff5500);color:#fff;font-weight:800">🎧 Spotify live</button>
     </div>
     <div class="new-cart-btn lib-open-btn" id="alarmBtn" title="Laat de player je 's ochtends wekken met licht en geluid">⏰ Wekker</div>
@@ -7314,7 +7327,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v71';
+  const EDITOR_VERSION = 'v72';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -9544,12 +9557,18 @@ button:focus-visible,
       else if(jumpA > 0.12 && s.aud > avgAud * 1.6) add('led-hits', s.t - 0.03, 0.35, {pattern: 'solid', stops: [{p: 0, c: col(s, 'C')}], bright: 95, fadeOut: 0.3});              // knal / actie
       else if(s.diff > 0.3 && s.aud > avgAud) add('led-fx', s.t, 0.6, {pattern: 'paint', anim: 'wipeinout', pix: pixGrad([col(s, 'L'), col(s, 'R')]), bright: 70});            // snelle actie
     }
+    // ⚡ donder/bliksem: het beeld wordt heel even fel en meteen weer donker = 2-3 snelle blauw-paarse flitsen
+    for(let i = 2; i < S.length - 2; i++){ const a = S[i - 1].C.lum, b = S[i].C.lum, c = S[i + 2].C.lum;
+      if(b - a > 0.35 && b - c > 0.3){ [[0, 100], [0.11, 70], [0.27, 90]].forEach(([dt, br]) => add('led-hits', S[i].t - 0.03 + dt, 0.08, {pattern: 'solid', stops: [{p: 0, c: '#5A4DFF'}], bright: br, fadeIn: 0.005, fadeOut: 0.07})); i += 3; } }
     noWhite(cues, t => 0.08);
     return cues;
   }
   function filmPlayLoop(){
     const v = media.video; if(!v || !media.film) return;
-    const N = ledLights(stripCfg()), tt = v.currentTime + 0.06, buf = ledFrame(media.film.cues.filter(c => c.start <= tt && c.start + c.dur > tt), tt, N);
+    const N = ledLights(stripCfg()), tt = v.currentTime + 0.06; let buf = ledFrame(media.film.cues.filter(c => c.start <= tt && c.start + c.dur > tt), tt, N);
+    // 🍿 bioscoopmodus: gepauzeerd = zacht warm gedimd licht, bij de start komt de film-sfeer in 3 s op
+    if(v.paused){ buf = new Float32Array(N * 3); for(let j = 0; j < N; j++){ buf[j * 3] = 60; buf[j * 3 + 1] = 22; buf[j * 3 + 2] = 0; } }
+    else if(v.currentTime < 3){ const k = v.currentTime / 3; for(let i = 0; i < buf.length; i++) buf[i] *= k; }
     linkFrame(toHex(Array.from(buf).slice(0, N * 3)));
     const cv = $('mediaStrip'); if(cv){ const g2 = cv.getContext('2d'), w = cv.width / N; for(let j = 0; j < N; j++){ g2.fillStyle = `rgb(${Math.min(255, buf[j * 3] | 0)},${Math.min(255, buf[j * 3 + 1] | 0)},${Math.min(255, buf[j * 3 + 2] | 0)})`; g2.fillRect(j * w, 0, w + 1, cv.height); } }
     media.raf = requestAnimationFrame(filmPlayLoop);
@@ -9588,6 +9607,7 @@ button:focus-visible,
     }catch(e){ toast('Gestopt of niet toegestaan: ' + (e.message || e), 5000); }
   }
   function gameStop(){ const G = media.game; if(!G) return; cancelAnimationFrame(G.raf); G.st.getTracks().forEach(t => t.stop()); try{ G.ac.close(); }catch(e){} media.game = null; if($('mediaPanel')) openMediaPanel(); }
+  addEventListener('keydown', e => { if(media.game && (e.key === 'w' || e.key === 'W') && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) media.game.win = 1; });
   function gameLoop(){
     const G = media.game; if(!G) return;
     const P = GAME_PROFILES[G.prof], N = ledLights(stripCfg()), now = performance.now();
@@ -9633,6 +9653,10 @@ button:focus-visible,
     if(G.dmg > 0.02){ for(let j = 0; j < N; j++){ const x = j / (N - 1), edge = Math.max(0, 1 - Math.min(x, 1 - x) * 6); add(j, [255, 0, 20], G.dmg * (0.4 + edge)); } G.dmg *= 0.92; }
     if(G.redHold > 1.5){ const hb = Math.pow(Math.max(0, Math.sin(now / 1000 * Math.PI * 1.6)), 8); for(let j = 0; j < N; j++) add(j, [200, 0, 0], hb * 0.6); }   // weinig leven: rode hartslag
     if(P.speed && G.lo){ const pos = (now / 1000 * (30 + 80 * G.lo)) % N; for(let j = 0; j < N; j++){ const dd2 = (j - pos + N) % N; if(dd2 < 6) add(j, [0, 200, 255], (1 - dd2 / 6) * 0.8); } }
+    // 🏆 gewonnen: gouden glans (knop, toets W, of het beeld wordt plots helder goud)
+    { let gold = 0; for(let i = 0; i < d.length; i += 4){ const r = d[i], gg = d[i + 1], b = d[i + 2]; if(r > 180 && gg > 130 && b < gg * 0.6) gold++; } gold /= d.length / 4;
+      if(gold > 0.35 && (G.prevGold || 0) < 0.2) G.win = 1; G.prevGold = gold; }
+    if(G.win > 0.02){ const t = now / 1000; for(let j = 0; j < N; j++){ const q = 0.5 + 0.5 * Math.sin(j * 0.7 - t * 9); add(j, q > 0.5 ? [255, 170, 0] : [255, 110, 0], G.win * (0.5 + 0.6 * q)); } G.win *= 0.985; }
     if(G.beat > 0.02){ for(let j = 0; j < N; j++) add(j, [120, 0, 255], G.beat * 0.4); G.beat *= 0.85; }
     // nooit wit (behalve wat de game zelf rood/oranje vraagt): bijna-witte lichtjes terug kleur geven
     for(let j = 0; j < N; j++){ let r = Math.min(255, out[j * 3]), g2 = Math.min(255, out[j * 3 + 1]), b = Math.min(255, out[j * 3 + 2]); const M = Math.max(r, g2, b), m = Math.min(r, g2, b);
@@ -9679,6 +9703,7 @@ button:focus-visible,
     if($('gStop')) $('gStop').onclick = gameStop;
     if($('gScreen')) $('gScreen').onclick = () => gameStart('screen');
     if($('gCap')) $('gCap').onclick = () => gameStart('capture');
+    { const gp = $('gameProf'), wb = document.createElement('button'); wb.type = 'button'; wb.className = 'inspector-mini-btn'; wb.style.marginTop = '8px'; wb.textContent = '🏆 Gewonnen! (of toets W)'; wb.onclick = () => { if(media.game) media.game.win = 1; else toast('Start eerst de game-modus'); }; gp.after(wb); }
     $('gameProf').onchange = e => { if(media.game){ media.game.prof = e.target.value === 'auto' ? media.game.prof : e.target.value; media.game.auto = e.target.value === 'auto'; } };
   }
   [['toolMedia', openMediaPanel]].forEach(([id, fn]) => { const el = $(id); if(el) el.addEventListener('click', fn); });
