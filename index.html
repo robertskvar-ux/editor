@@ -5788,7 +5788,10 @@ button:focus-visible,
       }
       if(sec.type === 'drop' && k > 0){                                       // laadbalk die volloopt voor de drop
         const p = an.sections[k - 1], s0 = Math.max(abs(p.t0), a - bl4 * 2), e0 = a - Math.min(0.45, (an.beatLen || 0.5) * 0.9);
-        if(e0 - s0 > 0.8) addX('led-fx', s0, e0 - s0, {pattern: 'paint', anim: 'wipein', pix: pixGrad([darken(colAt(a), 0.5), colAt(a), col2(a)]), bright: 85});
+        if(e0 - s0 > 0.8) addX('led-fx', s0, e0 - s0, {pattern: 'paint', anim: 'wipein', pix: pixGrad([darken(colAt(a), 0.5), colAt(a), col2(a)]), bright: 60});
+        // DE DROP ZELF: de hele strip in één klap op volle kracht + een ontploffing vanuit het midden
+        addX('led-hits', a, Math.min(0.9, len), {pattern: 'solid', stops: [{p: 0, c: colAt(a)}], bright: 100, fadeIn: 0.005, fadeOut: 0.7});
+        addX('led-fx', a + 0.02, Math.min(1.4, len), {pattern: 'paint', anim: 'explode', pix: pixRadial(col2(a), colAt(a)), speed: 60, bright: 100, fadeOut: 0.8});
       }
     });
     // bliksem: bij een paar van de hardste klappen 2 korte, onregelmatige flitsen erachteraan (in kleur, nooit wit)
@@ -5797,6 +5800,19 @@ button:focus-visible,
       const col = (c.stops && c.stops[0] && c.stops[0].c) || '#7B4DFF';
       [[0.08, 0, 45], [0.19, 30, 100]].forEach(([dt, z0, z1]) => addX('led-hits', c.start + dt, 0.06, {pattern: 'solid', stops: [{p: 0, c: col}], bright: 90, zoneFrom: z0 + Math.floor(rnd() * 20), zoneTo: z1, fadeOut: 0.05}));
     });
+    // 5. nooit donker terwijl er muziek is: donkere gaten krijgen een zachte gloed in de kleur van de frase
+    { const N = 50, blk = [];
+      (an.sections || []).forEach((sec, k) => { if(k && sec.type === 'drop'){ const t = abs(sec.t0); blk.push([t - 0.5, t]); } });
+      let run = -1;
+      const flush = (s, e) => { if(e - s >= 0.5) addX('led-strip', s, e - s, {pattern: 'gradient', stops: [{p: 0, c: darken(colAt(s), 0.2)}, {p: 0.5, c: col2(s)}, {p: 1, c: darken(colAt(s), 0.2)}], bright: 35, fadeIn: 0.25, fadeOut: 0.25}); };
+      for(let t = sc.start + 0.5; t < songEnd - 0.5; t += 0.25){
+        const act = cues.filter(c => isLedLane(c) && c.start <= t && c.start + c.dur > t), b = ledFrame(act, t, N);
+        let on = 0; for(let p = 0; p < N; p++) if(Math.max(b[p * 3], b[p * 3 + 1], b[p * 3 + 2]) > 40) on++;
+        const quietAllowed = blk.some(([x, y]) => t >= x && t <= y) || (an.audible && an.audible[Math.floor((t - sc.start + tr) / 0.25)] === 0);
+        if(on < N * 0.1 && !quietAllowed){ if(run < 0) run = t; } else if(run >= 0){ flush(run, t); run = -1; }
+      }
+      if(run >= 0) flush(run, songEnd - 0.5);
+    }
     // 3. rustige outro: de laatste maten worden zachter en alles dooft mooi uit
     const outro = Math.min(8, (an.beatLen || 0.5) * 16, sc.dur * 0.15), o0 = songEnd - outro;
     cues.forEach(c => {
@@ -7130,7 +7146,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-15 · v66';
+  const EDITOR_VERSION = '2026-12-15 · v67';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
