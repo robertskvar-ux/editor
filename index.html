@@ -1872,6 +1872,7 @@ button:focus-visible,
       <button type="button" class="inspector-mini-btn" id="toolTour" title="Rondleiding">❓</button>
       <button type="button" class="inspector-mini-btn" id="toolMarks" title="Markeringen: drop, refrein, brug...">🏷️</button>
       <button type="button" class="inspector-mini-btn" id="toolAB" title="Vergelijk 2 versies (A/B)">🅰️🅱️</button>
+ <button type="button" class="inspector-mini-btn" id="toolMedia" title="Films kijken en gamen met licht" style="grid-column:span 4;background:linear-gradient(130deg,#ff2d7a,#7b4dff);color:#fff;font-weight:800">🎬 Film & 🎮 Game</button>
       <button type="button" class="inspector-mini-btn" id="toolLive" title="Live met Spotify / SoundCloud / YouTube" style="grid-column:span 2;background:linear-gradient(130deg,#1db954,#ff5500);color:#fff;font-weight:800">🎧 Spotify live</button>
     </div>
     <div class="new-cart-btn lib-open-btn" id="alarmBtn" title="Laat de player je 's ochtends wekken met licht en geluid">⏰ Wekker</div>
@@ -7127,7 +7128,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-13 · v62';
+  const EDITOR_VERSION = '2026-12-15 · v63';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -8927,13 +8928,13 @@ button:focus-visible,
   }
   // live: elke 50 ms het beeld van de strip naar de echte RIG sturen
   setInterval(() => {
-    if(!rigLink.live || !rigLink.ready || !rigLink.win || rigLink.win.closed) return;
-    const N = ledLights(stripCfg()), buf = ledFrame(currentCartridge.cues.filter(isLedLane), currentTimeNow(), N);
+    if(!rigLink.live || !linkName()) return;
+    const N = ledLights(stripCfg()), tn = currentTimeNow(), buf = ledFrame(currentCartridge.cues.filter(c => isLedLane(c) && c.start <= tn && c.start + c.dur > tn), tn, N);
     let s = '';
     for(let i = 0; i < N * 3; i++){ const v = Math.max(0, Math.min(255, Math.round(buf[i] || 0))); s += (v < 16 ? '0' : '') + v.toString(16); }
     if(s === rigLink.last && !isPlaying) return;
     rigLink.last = s;
-    rigPost({t: 'frame', h: s});
+    linkFrame(s);
   }, 50);
   function openRigPanel(){
     let p = $('rigPanel'); if(p) p.remove();
@@ -8942,6 +8943,8 @@ button:focus-visible,
     p.innerHTML = `<div class="rig-card"><div class="rig-card-head"><div><div class="rig-kicker">RIG</div><h3>📡 Rechtstreeks naar de RIG</h3></div><span class="close-x" id="rigClose">✕</span></div>
       <p class="led-cap">Je laptop en de RIG moeten op dezelfde wifi zitten. Er opent een klein venstertje: laat dat open.</p>
       <div style="display:flex;gap:8px;align-items:center"><input id="rigAddr" value="${rigLink.addr}" style="flex:1;padding:10px;border-radius:10px"><button type="button" class="inspector-mini-btn" id="rigGo">${ok ? '✅ Verbonden' : 'Verbinden'}</button></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="inspector-mini-btn" id="rigUsb">🔌 USB-C ${link.usbW ? '✓' : ''}</button><button type="button" class="inspector-mini-btn" id="rigBle">🔵 Bluetooth ${link.ble ? '✓' : ''}</button></div>
+      <p class="led-cap">USB-C = kabel tussen laptop en RIG: het snelst. De editor kiest vanzelf de snelste verbinding.</p>
       <label class="safe-toggle" style="margin-top:14px;display:block"><input type="checkbox" id="rigLive" ${rigLink.live ? 'checked' : ''}> 💡 Live: de echte strip doet mee met de editor (afspelen en schuiven)</label>
       <button type="button" class="auto-big" id="rigSend" style="margin-top:14px">📤 Stuur deze show naar de RIG</button>
       <div class="led-cap" id="rigSendInfo"></div></div>`;
@@ -8951,6 +8954,8 @@ button:focus-visible,
     $('rigGo').onclick = () => { rigLink.addr = $('rigAddr').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '') || 'rig.local'; rigOpen(); };
     $('rigLive').onchange = e => { rigLink.live = e.target.checked; rigLink.last = ''; updateRigBtn(); };
     $('rigSend').onclick = rigSendShow;
+    $('rigUsb').onclick = async () => { await usbConnect(); openRigPanel(); };
+    $('rigBle').onclick = async () => { await bleConnect(); openRigPanel(); };
   }
   // ✨ MOMENT: een groot speciaal effect precies nu (ook met de toets M tijdens het afspelen)
   const MOMENT_COLS = ['#FF2D7A', '#FF8A00', '#7B4DFF', '#00D68F', '#00C9E0', '#FF00C8'];
@@ -8975,7 +8980,7 @@ button:focus-visible,
     const led = currentCartridge.cues.filter(isLedLane), songs = currentCartridge.cues.filter(c => c.lane === 'song');
     if(!led.length || !songs.length){ toast('Maak eerst een show (bv. met AUTO)'); return; }
     const N = ledLights(stripCfg()); let frames = 0, lit = 0; const hueBins = new Set();
-    songs.forEach(sc => { for(let t = sc.start; t < sc.start + sc.dur; t += 0.25){ frames++; const b = ledFrame(led, t, N); let on = 0;
+    songs.forEach(sc => { for(let t = sc.start; t < sc.start + sc.dur; t += 0.25){ frames++; const b = ledFrame(led.filter(c => c.start <= t && c.start + c.dur > t), t, N); let on = 0;
       for(let p = 0; p < N; p++){ const r = b[p * 3], g = b[p * 3 + 1], bl = b[p * 3 + 2], mx = Math.max(r, g, bl); if(mx > 40){ on++; if(p % 5 === 0){ const hv = rgbToHsv(Math.min(255, r), Math.min(255, g), Math.min(255, bl)); hueBins.add(Math.floor(t / 30) + ':' + Math.floor(hv[0] * 12)); } } }
       if(on > N * 0.1) lit++; } });
     const total = songs.reduce((s, c) => s + c.dur, 0), cover = frames ? lit / frames : 0;
@@ -8984,7 +8989,7 @@ button:focus-visible,
     for(let i = 1; i < fx.length; i++){ const same = fx[i].pattern === fx[i - 1].pattern && fx[i].anim === fx[i - 1].anim; run = same ? run + 1 : 1; maxRun = Math.max(maxRun, run); }
     let dropScore = 0.6, nd = 0;
     (lastAutoReport || []).forEach(r => { if(!r.an || !r.sc) return; (r.an.sections || []).forEach((s, k) => { if(!k || s.type !== 'drop') return; const t = r.sc.start + s.t0 - (r.sc.trimOffset || 0);
-      const lum = tt => { const b = ledFrame(led, tt, N); let s2 = 0; for(let i = 0; i < N * 3; i++) s2 += Math.min(255, b[i]); return s2; };
+      const lum = tt => { const b = ledFrame(led.filter(c => c.start <= tt && c.start + c.dur > tt), tt, N); let s2 = 0; for(let i = 0; i < N * 3; i++) s2 += Math.min(255, b[i]); return s2; };
       const before = lum(t - 0.6), after = lum(t + 0.15); nd++; dropScore += after > before * 1.5 ? 1 : after > before ? 0.5 : 0; }); });
     if(nd) dropScore = (dropScore - 0.6) / nd;
     const parts = [
@@ -9172,7 +9177,7 @@ button:focus-visible,
           liveA.an.getByteFrequencyData(fd); liveA.an.getFloatTimeDomainData(td);
           const fr = liveFrameNow(fd, td, hz);
           if(liveA.toRig && rigLink.ready && rigLink.win && !rigLink.win.closed) rigPost({t: 'stream', b: fr.hex + '\n' + btoa(bin)});
-          else if(rigLink.ready && rigLink.win && !rigLink.win.closed) rigPost({t: 'frame', h: fr.hex});
+          else linkFrame(fr.hex);
         }
         ev.outputBuffer.getChannelData(0).fill(0);
       };
@@ -9240,6 +9245,245 @@ button:focus-visible,
     abSlot.cur = next; renderCues(); setFxForTime(currentTimeNow()); pushHistory();
     toast(next === 'A' ? '🅰️ Versie A' : '🅱️ Versie B');
   }
+  // =====================================================================
+  //  🔌 VERBINDINGEN: USB-C (kabel, snelst), Wi-Fi (relay) en Bluetooth. Kiest vanzelf de snelste die er is.
+  // =====================================================================
+  const link = {usb: null, usbW: null, usbBusy: false, ble: null, bleBusy: false, last: 0};
+  const enc = new TextEncoder();
+  async function usbConnect(){
+    if(!navigator.serial){ toast('USB werkt in Chrome of Edge op je computer'); return; }
+    try{
+      const port = await navigator.serial.requestPort();
+      await port.open({baudRate: 921600});
+      link.usb = port; link.usbW = port.writable.getWriter();
+      await link.usbW.write(enc.encode('?\n'));
+      toast('🔌 Verbonden via USB-C (snelst)'); updateLinkUi();
+      port.addEventListener('disconnect', () => { link.usb = null; link.usbW = null; updateLinkUi(); toast('USB losgekoppeld'); });
+    }catch(e){ toast('USB: ' + (e.message || e), 5000); }
+  }
+  async function bleConnect(){
+    if(!navigator.bluetooth){ toast('Bluetooth werkt in Chrome op pc of Android (niet op iPhone)'); return; }
+    try{
+      const dev = await navigator.bluetooth.requestDevice({filters: [{name: 'RIG'}], optionalServices: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e']});
+      const srv = await dev.gatt.connect(), svc = await srv.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e');
+      link.ble = await svc.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e');
+      dev.addEventListener('gattserverdisconnected', () => { link.ble = null; updateLinkUi(); toast('Bluetooth losgekoppeld'); });
+      toast('🔵 Verbonden via Bluetooth'); updateLinkUi();
+    }catch(e){ toast('Bluetooth: ' + (e.message || e), 5000); }
+  }
+  const wifiOk = () => rigLink.ready && rigLink.win && !rigLink.win.closed;
+  function linkName(){ return link.usbW ? 'USB-C' : wifiOk() ? 'Wi-Fi' : link.ble ? 'Bluetooth' : ''; }
+  // één lichtbeeld versturen via de snelste verbinding (hex = 6 tekens per lichtje)
+  function linkFrame(hex){
+    const now = performance.now();
+    if(link.usbW){ if(link.usbBusy) return; link.usbBusy = true; link.usbW.write(enc.encode('L' + hex + '\n')).catch(() => {}).finally(() => link.usbBusy = false); return; }
+    if(wifiOk()){ if(now - link.last < 30) return; link.last = now; rigPost({t: 'frame', h: hex}); return; }
+    if(link.ble){ if(link.bleBusy || now - link.last < 45) return; link.last = now; link.bleBusy = true;
+      const b = new Uint8Array(1 + hex.length / 2); b[0] = 70; for(let i = 0; i < hex.length / 2; i++) b[i + 1] = parseInt(hex.substr(i * 2, 2), 16);
+      link.ble.writeValueWithoutResponse(b).catch(() => {}).finally(() => link.bleBusy = false); }
+  }
+  function linkCmd(line){ if(link.usbW) link.usbW.write(enc.encode(line + '\n')).catch(() => {}); else if(link.ble) link.ble.writeValueWithoutResponse(enc.encode(line)).catch(() => {}); }
+  function updateLinkUi(){ const b = $('rigLiveBtn'); if(b){ const n = linkName(); b.textContent = n ? '📡 ' + n + (rigLink.live ? ' · live' : '') : '📡 RIG live'; b.classList.toggle('on', !!n); } }
+  const toHex = arr => { let s = ''; for(let i = 0; i < arr.length; i++){ const v = Math.max(0, Math.min(255, Math.round(arr[i] || 0))); s += (v < 16 ? '0' : '') + v.toString(16); } return s; };
+
+  // =====================================================================
+  //  🎬 FILM-MODUS: video eerst analyseren -> volledige lichtshow -> afspelen met licht in sync
+  //  🎮 GAME-MODUS: niets vooraf; reageert meteen op beeld en geluid (schot = grote rode flits, ...)
+  // =====================================================================
+  const media = {film: null, video: null, url: '', raf: 0, game: null};
+  function satCol(r, g, b, minV){ const hv = rgbToHsv(r, g, b); const v = Math.max(minV || 0, hv[2]); const c = hsvToRgb(hv[0], Math.max(0.85, hv[1]), Math.min(1, v * 1.2)); return c; }
+  // kleur van een stuk beeld: de opvallendste (meest verzadigde) kleur, nooit wit
+  function regionColor(d, w, x0, x1, y0, y1){
+    let R = 0, G = 0, B = 0, W = 0, lum = 0, n = 0;
+    for(let y = y0; y < y1; y++) for(let x = x0; x < x1; x++){ const i = (y * w + x) * 4, r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), s = mx ? (mx - mn) / mx : 0, wt = s * s * mx + 1;
+      R += r * wt; G += g * wt; B += b * wt; W += wt; lum += mx; n++; }
+    return {c: [R / W, G / W, B / W], lum: lum / n / 255};
+  }
+  async function analyseFilm(file, prog){
+    const v = document.createElement('video'); v.src = URL.createObjectURL(file); v.playsInline = true; v.crossOrigin = 'anonymous';
+    await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('Dit videobestand kan je browser niet openen')); });
+    const ac = new AudioContext(), src = ac.createMediaElementSource(v), an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);   // niet naar de boxen: stil analyseren
+    const fd = new Uint8Array(an.frequencyBinCount), cv = document.createElement('canvas'); cv.width = 48; cv.height = 27; const g = cv.getContext('2d', {willReadFrequently: true});
+    const S = [], step = 0.2; let next = 0, prev = null;
+    v.playbackRate = 4; await ac.resume(); await v.play();
+    await new Promise(res => {
+      const tick = () => {
+        if(v.ended || v.currentTime >= v.duration - 0.05){ res(); return; }
+        const t = v.currentTime;
+        if(t >= next){
+          next = t + step; g.drawImage(v, 0, 0, 48, 27); const d = g.getImageData(0, 0, 48, 27).data;
+          let diff = 0; if(prev){ for(let i = 0; i < d.length; i += 16) diff += Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]); diff /= (d.length / 16) * 3 * 255; }
+          prev = d.slice();
+          an.getByteFrequencyData(fd); let lo = 0, all = 0; for(let i = 1; i < fd.length; i++){ all += fd[i]; if(i < 8) lo += fd[i]; }
+          S.push({t, L: regionColor(d, 48, 0, 16, 0, 27), C: regionColor(d, 48, 16, 32, 0, 27), R: regionColor(d, 48, 32, 48, 0, 27), diff, aud: all / fd.length / 255, bass: lo / 7 / 255});
+          prog(t / v.duration);
+        }
+        (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(tick));
+      };
+      tick();
+    });
+    v.pause(); ac.close(); URL.revokeObjectURL(v.src);
+    return {S, dur: v.duration};
+  }
+  function buildFilmShow(A){
+    const cues = [], S = A.S, hex = c => '#' + c.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('').toUpperCase();
+    const col = (s, k) => hex(satCol(s[k].c[0], s[k].c[1], s[k].c[2], 0.35));
+    const add = (lane, t, d, p) => { const c = mkLed(lane, Math.max(0, t), d, p); cues.push(c); };
+    let avgAud = 0; S.forEach(s => avgAud += s.aud); avgAud /= Math.max(1, S.length);
+    let segStart = 0;
+    for(let i = 1; i <= S.length; i++){
+      const cut = i === S.length || S[i].diff > 0.18 || (S[i].t - S[segStart].t) > 2.2;     // nieuwe scène of elke 2 s de kleuren bijwerken
+      if(!cut) continue;
+      const a = S[segStart], b = S[Math.min(i, S.length - 1)], mid = S[Math.floor((segStart + i - 1) / 2)];
+      const lum = (a.L.lum + a.C.lum + a.R.lum + mid.C.lum) / 4, hard = i < S.length && S[i].diff > 0.18;
+      add('led-strip', a.t, Math.max(0.2, b.t - a.t + 0.4), {pattern: 'gradient', stops: [{p: 0, c: col(mid, 'L')}, {p: 0.33, c: col(mid, 'C')}, {p: 0.66, c: col(mid, 'R')}, {p: 1, c: col(mid, 'L')}],
+        bright: Math.round(15 + 70 * Math.min(1, lum * 1.3)), fadeIn: hard ? 0.12 : 0.6, fadeOut: 0.4});
+      segStart = i;
+    }
+    for(let i = 2; i < S.length; i++){
+      const s = S[i], p = S[i - 1], jumpL = (s.C.lum - p.C.lum), jumpA = s.aud - p.aud;
+      if(jumpL > 0.25 && s.bass > 0.35) add('led-hits', s.t - 0.05, 0.9, {pattern: 'paint', anim: 'explode', pix: pixRadial('#FFB000', '#FF3D00'), speed: 55, bright: 100, fadeOut: 0.7});      // explosie
+      else if(jumpA > 0.12 && s.aud > avgAud * 1.6) add('led-hits', s.t - 0.03, 0.35, {pattern: 'solid', stops: [{p: 0, c: col(s, 'C')}], bright: 95, fadeOut: 0.3});              // knal / actie
+      else if(s.diff > 0.3 && s.aud > avgAud) add('led-fx', s.t, 0.6, {pattern: 'paint', anim: 'wipeinout', pix: pixGrad([col(s, 'L'), col(s, 'R')]), bright: 70});            // snelle actie
+    }
+    noWhite(cues, t => 0.08);
+    return cues;
+  }
+  function filmPlayLoop(){
+    const v = media.video; if(!v || !media.film) return;
+    const N = ledLights(stripCfg()), tt = v.currentTime + 0.06, buf = ledFrame(media.film.cues.filter(c => c.start <= tt && c.start + c.dur > tt), tt, N);
+    linkFrame(toHex(Array.from(buf).slice(0, N * 3)));
+    const cv = $('mediaStrip'); if(cv){ const g2 = cv.getContext('2d'), w = cv.width / N; for(let j = 0; j < N; j++){ g2.fillStyle = `rgb(${Math.min(255, buf[j * 3] | 0)},${Math.min(255, buf[j * 3 + 1] | 0)},${Math.min(255, buf[j * 3 + 2] | 0)})`; g2.fillRect(j * w, 0, w + 1, cv.height); } }
+    media.raf = requestAnimationFrame(filmPlayLoop);
+  }
+
+  // ---------- GAME (en live films/streams): realtime ----------
+  const GAME_PROFILES = {
+    auto:    {name: '🧠 Auto', amb: 0.35},
+    shooter: {name: '🔫 Shooter', amb: 0.3, gun: 1, boom: 1, dmg: 1},
+    race:    {name: '🏎️ Race', amb: 0.45, speed: 1, boom: 0.7},
+    horror:  {name: '👻 Horror', amb: 0.15, gun: 0.6, boom: 1, scare: 1, dmg: 1},
+    rustig:  {name: '🌙 Alleen sfeer (Ambilight)', amb: 0.5},
+    film:    {name: '🎬 Film live', amb: 0.45, boom: 0.7}
+  };
+  async function gameStart(kind){
+    try{
+      let st;
+      if(kind === 'capture'){                  // capture-kaart (PlayStation/Xbox/Switch via HDMI)
+        const devs = (await navigator.mediaDevices.enumerateDevices());
+        const vid = devs.filter(d => d.kind === 'videoinput').find(d => /capture|hdmi|usb video|cam link|elgato|uvc/i.test(d.label)) || devs.find(d => d.kind === 'videoinput');
+        const aud = devs.filter(d => d.kind === 'audioinput').find(d => /capture|hdmi|usb|elgato|cam link/i.test(d.label));
+        st = await navigator.mediaDevices.getUserMedia({video: vid ? {deviceId: vid.deviceId, width: 640, height: 360} : true, audio: aud ? {deviceId: aud.deviceId, echoCancellation: false, noiseSuppression: false, autoGainControl: false} : true});
+      } else st = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 60, width: 640}, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}, systemAudio: 'include'});
+      const v = document.createElement('video'); v.srcObject = st; v.muted = true; v.playsInline = true; await v.play();
+      const ac = new AudioContext(); let an = null;
+      if(st.getAudioTracks().length){ const s2 = ac.createMediaStreamSource(st); an = ac.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0; s2.connect(an); }
+      const label = (st.getVideoTracks()[0] && st.getVideoTracks()[0].label) || '';
+      const filmy = /netflix|youtube|prime|disney|vlc|film|movie|video|streamz|vrt|hbo|max/i.test(label);
+      const prof = $('gameProf') ? $('gameProf').value : 'auto';
+      media.game = {st, v, ac, an, prof: prof === 'auto' ? (filmy ? 'film' : 'shooter') : prof, auto: prof === 'auto', label,
+        cv: Object.assign(document.createElement('canvas'), {width: 32, height: 18}), fx: null, prevRed: 0, prevLum: 0, redHold: 0, gun: 0, boom: 0, dmg: 0, beat: 0,
+        fd: an ? new Uint8Array(an.frequencyBinCount) : null, td: an ? new Float32Array(an.fftSize) : null, avg: 0, vr: 0, lo: 0, lastHit: 0, peak: 0.05};
+      st.getVideoTracks()[0].onended = gameStop;
+      toast(media.game.auto ? 'Herkend: ' + (filmy ? '🎬 film/video (sfeer volgt het beeld)' : '🎮 game (schoten = rood, explosies = oranje)') : 'Live: ' + GAME_PROFILES[media.game.prof].name, 5000);
+      gameLoop(); openMediaPanel();
+    }catch(e){ toast('Gestopt of niet toegestaan: ' + (e.message || e), 5000); }
+  }
+  function gameStop(){ const G = media.game; if(!G) return; cancelAnimationFrame(G.raf); G.st.getTracks().forEach(t => t.stop()); try{ G.ac.close(); }catch(e){} media.game = null; if($('mediaPanel')) openMediaPanel(); }
+  function gameLoop(){
+    const G = media.game; if(!G) return;
+    const P = GAME_PROFILES[G.prof], N = ledLights(stripCfg()), now = performance.now();
+    if(!G.fx || G.fx.length !== N * 3) G.fx = new Float32Array(N * 3);
+    const g = G.cv.getContext('2d', {willReadFrequently: true}); g.drawImage(G.v, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data;
+    // AMBILIGHT: de randen van het beeld rond je plafond (boven, rechts, onder, links)
+    const ring = [];
+    for(let x = 0; x < 32; x++) ring.push([x, 0]); for(let y = 1; y < 18; y++) ring.push([31, y]); for(let x = 30; x >= 0; x--) ring.push([x, 17]); for(let y = 16; y > 0; y--) ring.push([0, y]);
+    const out = new Float32Array(N * 3);
+    let red = 0, lum = 0;
+    for(let i = 0; i < d.length; i += 4){ const r = d[i], gg = d[i + 1], b = d[i + 2]; lum += Math.max(r, gg, b); if(r > 140 && r > gg * 1.8 && r > b * 1.8) red++; }
+    red /= d.length / 4; lum /= d.length / 4 * 255;
+    for(let j = 0; j < N; j++){
+      const k = Math.floor(j / N * ring.length), [x, y] = ring[k], i = (y * 32 + x) * 4, x2 = Math.min(31, Math.max(0, x + (x === 0 ? 2 : x === 31 ? -2 : 0))), y2 = Math.min(17, Math.max(0, y + (y === 0 ? 2 : y === 17 ? -2 : 0))), i2 = (y2 * 32 + x2) * 4;
+      const c = satCol((d[i] + d[i2]) / 2, (d[i + 1] + d[i2 + 1]) / 2, (d[i + 2] + d[i2 + 2]) / 2, 0.2), m = P.amb * Math.min(1, 0.25 + lum * 1.5);
+      out[j * 3] = c[0] * m; out[j * 3 + 1] = c[1] * m; out[j * 3 + 2] = c[2] * m;
+    }
+    // GELUID: schoten (kort, scherp, breed) en explosies (zware bas die blijft hangen)
+    if(G.an){
+      G.an.getByteFrequencyData(G.fd); G.an.getFloatTimeDomainData(G.td);
+      let e = 0, pk = 0; for(let i = 0; i < G.td.length; i++){ const a = Math.abs(G.td[i]); e += a * a; if(a > pk) pk = a; } const rms = Math.sqrt(e / G.td.length);
+      let lo = 0, hi = 0; for(let i = 1; i < 10; i++) lo += G.fd[i]; for(let i = 60; i < 300; i++) hi += G.fd[i]; lo /= 9 * 255; hi /= 240 * 255;
+      G.peak = Math.max(rms, G.peak * 0.999); const dd = rms - G.avg; G.avg += 0.1 * dd; G.vr = 0.9 * G.vr + 0.1 * dd * dd;
+      const crest = pk / (rms + 1e-5), onset = dd > 2.5 * Math.sqrt(G.vr) && rms > G.peak * 0.25 && now - G.lastHit > 90;
+      if(onset){
+        G.lastHit = now;
+        if(P.gun && hi > 0.18 && crest > 3) G.gun = P.gun;                          // 💥 SCHOT: grote felle RODE flits
+        else if(P.boom && lo > 0.45) G.boom = P.boom;                               // 🔥 EXPLOSIE: oranje/geel, rommelt na
+        else if(P.scare && rms > G.peak * 0.7) G.boom = 1;                          // 👻 schrikmoment
+        else G.beat = 0.6;
+      }
+      if(G.boom > 0.3 && lo > 0.5) G.boom = Math.min(1, G.boom + 0.02);               // bas blijft = explosie duurt langer
+      G.lo = lo;
+    }
+    // BEELD: plots veel rood = je wordt geraakt; plots heel fel = flashbang/explosie op het scherm
+    if(P.dmg && red - G.prevRed > 0.12) G.dmg = 1;
+    if(red > 0.25) G.redHold += 1 / 60; else G.redHold = 0;
+    if(lum - G.prevLum > 0.35 && P.boom) G.boom = Math.max(G.boom, 0.8);
+    G.prevRed = red; G.prevLum = lum;
+    const add = (j, c, m) => { out[j * 3] += c[0] * m; out[j * 3 + 1] += c[1] * m; out[j * 3 + 2] += c[2] * m; };
+    if(G.gun > 0.02){ for(let j = 0; j < N; j++) add(j, [255, 0, 0], G.gun); G.gun *= 0.82; }
+    if(G.boom > 0.02){ const c1 = [255, 140, 0], c2 = [255, 40, 0]; for(let j = 0; j < N; j++) add(j, (j + Math.floor(now / 60)) % 3 ? c1 : c2, G.boom * (0.75 + 0.25 * Math.random())); G.boom *= 0.93; }
+    if(G.dmg > 0.02){ for(let j = 0; j < N; j++){ const x = j / (N - 1), edge = Math.max(0, 1 - Math.min(x, 1 - x) * 6); add(j, [255, 0, 20], G.dmg * (0.4 + edge)); } G.dmg *= 0.92; }
+    if(G.redHold > 1.5){ const hb = Math.pow(Math.max(0, Math.sin(now / 1000 * Math.PI * 1.6)), 8); for(let j = 0; j < N; j++) add(j, [200, 0, 0], hb * 0.6); }   // weinig leven: rode hartslag
+    if(P.speed && G.lo){ const pos = (now / 1000 * (30 + 80 * G.lo)) % N; for(let j = 0; j < N; j++){ const dd2 = (j - pos + N) % N; if(dd2 < 6) add(j, [0, 200, 255], (1 - dd2 / 6) * 0.8); } }
+    if(G.beat > 0.02){ for(let j = 0; j < N; j++) add(j, [120, 0, 255], G.beat * 0.4); G.beat *= 0.85; }
+    // nooit wit (behalve wat de game zelf rood/oranje vraagt): bijna-witte lichtjes terug kleur geven
+    for(let j = 0; j < N; j++){ let r = Math.min(255, out[j * 3]), g2 = Math.min(255, out[j * 3 + 1]), b = Math.min(255, out[j * 3 + 2]); const M = Math.max(r, g2, b), m = Math.min(r, g2, b);
+      if(M > 40 && m / M > 0.4){ const k = (m - 0.25 * M) / (M - m + 1e-6); r += (r - M) * k; g2 += (g2 - M) * k; b += (b - M) * k; const m2 = Math.min(r, g2, b); if(m2 < 0){ r -= m2; g2 -= m2; b -= m2; } }
+      out[j * 3] = r; out[j * 3 + 1] = g2; out[j * 3 + 2] = b; }
+    linkFrame(toHex(out));
+    const cv = $('mediaStrip'); if(cv){ const g3 = cv.getContext('2d'), w = cv.width / N; for(let j = 0; j < N; j++){ g3.fillStyle = `rgb(${out[j * 3] | 0},${out[j * 3 + 1] | 0},${out[j * 3 + 2] | 0})`; g3.fillRect(j * w, 0, w + 1, cv.height); } }
+    G.raf = requestAnimationFrame(gameLoop);
+  }
+  function openMediaPanel(){
+    let p = $('mediaPanel'); if(p) p.remove();
+    p = document.createElement('div'); p.id = 'mediaPanel'; p.className = 'rig-modal';
+    const ln = linkName(), G = media.game;
+    p.innerHTML = `<div class="rig-card" style="max-width:820px"><div class="rig-card-head"><div><div class="rig-kicker">FILM & GAME</div><h3>🎬 Films kijken · 🎮 Gamen met licht</h3></div><span class="close-x" id="mClose">✕</span></div>
+      <div class="led-cap" style="margin-bottom:8px">Verbinding: <b>${ln || 'nog geen'}</b> — 
+        <button type="button" class="inspector-mini-btn" id="mUsb">🔌 USB-C ${link.usbW ? '✓' : ''}</button>
+        <button type="button" class="inspector-mini-btn" id="mWifi">📶 Wi-Fi ${wifiOk() ? '✓' : ''}</button>
+        <button type="button" class="inspector-mini-btn" id="mBle">🔵 Bluetooth ${link.ble ? '✓' : ''}</button>
+        <br>Voor gamen is <b>USB-C</b> het snelst (kabel van je laptop naar de RIG). De snelste verbinding wordt vanzelf gebruikt.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div style="background:#0002;border-radius:14px;padding:12px"><b>🎬 Film / video</b><div class="led-cap">Kies een videobestand. Eerst analyseert de editor heel de film (scènes, kleuren, actie, knallen) en maakt er een lichtshow van. Daarna kijk je hier, met het licht in sync.</div>
+          <input type="file" id="mFile" accept="video/*" style="margin-top:8px"><div class="led-cap" id="mProg"></div>
+          ${media.film ? `<button type="button" class="auto-big" id="mPlay" style="margin-top:8px">▶ Kijk "${media.film.name}"</button>` : ''}</div>
+        <div style="background:#0002;border-radius:14px;padding:12px"><b>🎮 Game (live)</b><div class="led-cap">Geen show vooraf: het licht reageert meteen. Schot = grote rode flits, explosie = oranje vuur, geraakt = rode randen, weinig leven = rode hartslag. De randen van je beeld kleuren je plafond.</div>
+          <select id="gameProf" style="margin-top:8px;width:100%;padding:8px;border-radius:10px">${Object.entries(GAME_PROFILES).map(([k, v]) => `<option value="${k}" ${G && G.prof === k && !G.auto ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+          ${G ? `<button type="button" class="auto-big" id="gStop" style="margin-top:8px">■ Stop (${GAME_PROFILES[G.prof].name})</button>` :
+          `<button type="button" class="auto-big" id="gScreen" style="margin-top:8px">🖥️ Game op deze computer</button><button type="button" class="inspector-mini-btn" id="gCap" style="margin-top:6px;width:100%">🎮 PlayStation / Xbox / Switch (via capture-kaart)</button>`}</div></div>
+      <canvas id="mediaStrip" width="600" height="20" style="width:100%;height:20px;border-radius:8px;background:#000;display:block;margin:12px 0"></canvas>
+      <div id="mVideoWrap"></div></div>`;
+    document.body.appendChild(p);
+    $('mClose').onclick = () => { p.remove(); };
+    $('mUsb').onclick = async () => { await usbConnect(); openMediaPanel(); };
+    $('mWifi').onclick = () => { rigOpen(); setTimeout(openMediaPanel, 2500); };
+    $('mBle').onclick = async () => { await bleConnect(); openMediaPanel(); };
+    $('mFile').onchange = async e => { const f = e.target.files[0]; if(!f) return; const pr = $('mProg'); pr.textContent = 'Film analyseren… (4x sneller dan echt)';
+      try{ const A = await analyseFilm(f, k => { pr.textContent = `Analyseren: ${Math.round(k * 100)}% — scènes, kleuren, actie en knallen…`; });
+        media.film = {name: f.name.replace(/\.[^.]+$/, ''), cues: buildFilmShow(A), file: f}; openMediaPanel(); $('mProg').textContent = `✅ Lichtshow klaar: ${media.film.cues.length} lichtmomenten`; }
+      catch(err){ pr.textContent = '❌ ' + (err.message || err); } };
+    if($('mPlay')) $('mPlay').onclick = () => {
+      cancelAnimationFrame(media.raf); if(media.url) URL.revokeObjectURL(media.url);
+      media.url = URL.createObjectURL(media.film.file);
+      $('mVideoWrap').innerHTML = `<video id="mVid" src="${media.url}" controls autoplay style="width:100%;border-radius:12px;background:#000"></video><div class="led-cap">Tip: dubbelklik voor volledig scherm. Pauzeren en spoelen mag: het licht volgt.</div>`;
+      media.video = $('mVid'); filmPlayLoop(); };
+    if($('gStop')) $('gStop').onclick = gameStop;
+    if($('gScreen')) $('gScreen').onclick = () => gameStart('screen');
+    if($('gCap')) $('gCap').onclick = () => gameStart('capture');
+    $('gameProf').onchange = e => { if(media.game){ media.game.prof = e.target.value === 'auto' ? media.game.prof : e.target.value; media.game.auto = e.target.value === 'auto'; } };
+  }
+  [['toolMedia', openMediaPanel]].forEach(([id, fn]) => { const el = $(id); if(el) el.addEventListener('click', fn); });
   [['toolLive', openLivePanel], ['toolMarks', openMarkers], ['toolAB', abToggle]].forEach(([id, fn]) => { const el = $(id); if(el) el.addEventListener('click', fn); });
 
   if(undoBtn){
