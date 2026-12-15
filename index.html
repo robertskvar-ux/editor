@@ -3445,7 +3445,7 @@ button:focus-visible,
   // en een witte chip die altijd uit blijft. Dat zijn 100 chips en 50 lichtjes.
   function stripCfg(){
     const s = currentCartridge.strip || (currentCartridge.strip = {});
-    const fine = {on: true, chips: 100};
+    const fine = {on: false, chips: 100};   // 50 lichtjes: de tweede chip van elk stuk is wit en blijft uit
     if(fine.on){ s.v = 6; s.count = fine.chips || 100; s.map = 'RBG'; s.mix = 'off'; }      // FIJNE STAND: elke chip een eigen lichtje
     else { s.v = 5; s.count = 100; s.map = 'RBGOOO'; s.mix = 'off'; }
     return s;
@@ -7130,7 +7130,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-15 · v65';
+  const EDITOR_VERSION = '2026-12-15 · v66';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */

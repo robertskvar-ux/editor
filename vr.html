@@ -36,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie 2026-12-15 · v65</div>
+  <div class="ver">versie 2026-12-15 · v66</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -331,7 +331,7 @@
   // en een witte chip die altijd uit blijft. Dat zijn 100 chips en 50 lichtjes.
   function stripCfg(){
     const s = currentCartridge.strip || (currentCartridge.strip = {});
-    const fine = {on: true, chips: 100};
+    const fine = {on: false, chips: 100};   // 50 lichtjes: de tweede chip van elk stuk is wit en blijft uit
     if(fine.on){ s.v = 6; s.count = fine.chips || 100; s.map = 'RBG'; s.mix = 'off'; }      // FIJNE STAND: elke chip een eigen lichtje
     else { s.v = 5; s.count = 100; s.map = 'RBGOOO'; s.mix = 'off'; }
     return s;
