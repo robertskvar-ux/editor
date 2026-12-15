@@ -9366,9 +9366,9 @@ button:focus-visible,
     for(let i = 0; i < N * 3; i++){ const v = Math.max(0, Math.min(255, Math.round(out[i]))); out[i] = v; hex += (v < 16 ? '0' : '') + v.toString(16); }
     return {out, hex};
   }
-  async function liveStart(src){
+  async function liveStart(srcKind){
     try{
-      liveA.mic = src === 'mic'; if(liveA.mic) liveA.toRig = false;     // microfoon: alleen licht, geen geluid terugsturen (anders rondzingen)
+      liveA.mic = srcKind === 'mic'; if(liveA.mic) liveA.toRig = false;     // microfoon: alleen licht, geen geluid terugsturen (anders rondzingen)
       const st = liveA.mic ? await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: true}}) : await navigator.mediaDevices.getDisplayMedia({video: true, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: liveA.toRig}, systemAudio: 'include', preferCurrentTab: false});
       if(!st.getAudioTracks().length){ st.getTracks().forEach(t => t.stop()); toast('Geen geluid: kies het tabblad met Spotify/SoundCloud en vink "Tabbladaudio delen" aan', 8000); return; }
       st.getVideoTracks().forEach(t => t.stop());
