@@ -7330,7 +7330,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v73';
+  const EDITOR_VERSION = 'v74';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -7590,6 +7590,7 @@ button:focus-visible,
 
   $('exportBtn').addEventListener('click', exportEspCompact);
   $('autoBtn').addEventListener('click', openAutoPanel);
+  if(/[?&]mic=1/.test(location.search)) setTimeout(() => { openLivePanel(); toast('Tik op 🎤 om de telefoonmicrofoon te gebruiken', 6000); }, 800);
   $('fxBtn').addEventListener('click', openFxLibrary);
   $('podiumBtn').addEventListener('click', openPodium);
   $('mixBtn').addEventListener('click', openMixer);
@@ -9365,11 +9366,13 @@ button:focus-visible,
     for(let i = 0; i < N * 3; i++){ const v = Math.max(0, Math.min(255, Math.round(out[i]))); out[i] = v; hex += (v < 16 ? '0' : '') + v.toString(16); }
     return {out, hex};
   }
-  async function liveStart(){
+  async function liveStart(src){
     try{
-      const st = await navigator.mediaDevices.getDisplayMedia({video: true, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: liveA.toRig}, systemAudio: 'include', preferCurrentTab: false});
+      liveA.mic = src === 'mic'; if(liveA.mic) liveA.toRig = false;     // microfoon: alleen licht, geen geluid terugsturen (anders rondzingen)
+      const st = liveA.mic ? await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: true}}) : await navigator.mediaDevices.getDisplayMedia({video: true, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: liveA.toRig}, systemAudio: 'include', preferCurrentTab: false});
       if(!st.getAudioTracks().length){ st.getTracks().forEach(t => t.stop()); toast('Geen geluid: kies het tabblad met Spotify/SoundCloud en vink "Tabbladaudio delen" aan', 8000); return; }
       st.getVideoTracks().forEach(t => t.stop());
+      try{ if(liveA.mic && navigator.wakeLock) liveA.wake = await navigator.wakeLock.request('screen'); }catch(e){}
       liveA.stream = st; liveA.ctx = new AudioContext(); const src = liveA.ctx.createMediaStreamSource(st);
       liveA.an = liveA.ctx.createAnalyser(); liveA.an.fftSize = 2048; liveA.an.smoothingTimeConstant = 0.2; src.connect(liveA.an);
       const fd = new Uint8Array(liveA.an.frequencyBinCount), td = new Float32Array(liveA.an.fftSize), hz = liveA.ctx.sampleRate / liveA.an.fftSize;
@@ -9405,7 +9408,7 @@ button:focus-visible,
       toast(liveA.toRig ? '🎧 Live! Muziek en licht komen uit de RIG' : '🎧 Live! De strip luistert mee'); openLivePanel();
     }catch(err){ toast('Gestopt of niet toegestaan: ' + (err.message || err), 5000); }
   }
-  function liveStop(){ clearInterval(liveA.timer); liveA.timer = null; if(liveA.proc){ try{ liveA.proc.disconnect(); }catch(e){} liveA.proc = null; } if(liveA.stream) liveA.stream.getTracks().forEach(t => t.stop()); liveA.stream = null; if(liveA.ctx) liveA.ctx.close(); liveA.ctx = null; if($('livePanel')) openLivePanel(); }
+  function liveStop(){ if(liveA.mic){ liveA.toRig = true; liveA.mic = false; } try{ if(liveA.wake) liveA.wake.release(); }catch(e){} liveA.wake = null; clearInterval(liveA.timer); liveA.timer = null; if(liveA.proc){ try{ liveA.proc.disconnect(); }catch(e){} liveA.proc = null; } if(liveA.stream) liveA.stream.getTracks().forEach(t => t.stop()); liveA.stream = null; if(liveA.ctx) liveA.ctx.close(); liveA.ctx = null; if($('livePanel')) openLivePanel(); }
   function openLivePanel(){
     let p = $('livePanel'); if(p) p.remove();
     p = document.createElement('div'); p.id = 'livePanel'; p.className = 'rig-modal';
@@ -9418,11 +9421,13 @@ button:focus-visible,
       <canvas id="liveCv" width="500" height="22" style="width:100%;height:22px;border-radius:8px;background:#000;display:block;margin:10px 0"></canvas>
       <label class="safe-toggle" style="display:block;margin:8px 0"><input type="checkbox" id="liveToRig" ${liveA.toRig ? 'checked' : ''} ${on ? 'disabled' : ''}> 🔊 Geluid uit de boxen van de RIG (je laptop is dan stil)</label>
       <div style="display:flex;gap:8px;margin:8px 0"><input id="liveLink" placeholder="Plak hier een SoundCloud- / Spotify- / YouTube-link" style="flex:1;padding:8px;border-radius:8px;border:1px solid #333;background:#0c0e12;color:inherit"><button type="button" class="inspector-mini-btn" id="liveLinkGo">▶ Open + live</button></div>
+      <button type="button" class="auto-big" id="liveMic" style="background:linear-gradient(130deg,#00c9e0,#7b4dff);margin-bottom:8px">${liveA.timer && liveA.mic ? '■ Stop microfoon' : '🎤 Luister via de microfoon (telefoon of laptop)'}</button>
       <button type="button" class="auto-big" id="liveGo">${on ? '■ Stop live' : '▶ Start live'}</button>
       <p class="led-cap">Flitsen op elke kick, kometen op de snare, fonkels op de hihats, een laadbalk tijdens de opbouw en een ontploffing bij de drop. Met de RIG-boxen aan loopt het geluid ±0,5 s achter, maar licht en geluid blijven samen. Er wordt niets bewaard.<br>Spotify-app op je computer in plaats van de website? Kies dan "Volledig scherm" en vink "Systeemaudio delen" aan.</p></div>`;
     document.body.appendChild(p);
     $('liveClose').onclick = () => p.remove(); p.addEventListener('click', e => { if(e.target === p) p.remove(); });
     $('liveGo').onclick = () => { if(liveA.timer) liveStop(); else liveStart(); };
+    $('liveMic').onclick = () => { if(liveA.timer){ liveStop(); return; } liveStart('mic'); };
     $('liveLinkGo').onclick = () => { const u = ($('liveLink').value || '').trim(); if(!/^https?:\/\//.test(u)){ toast('Plak eerst een link'); return; }
       window.open(u, '_blank'); toast('Kies straks het nieuwe tabblad en vink "Tabbladaudio delen" aan', 6000); setTimeout(() => { if(!liveA.timer) liveStart(); }, 1200); };
     $('liveToRig').onchange = e => { liveA.toRig = e.target.checked; };
