@@ -1849,6 +1849,9 @@ button:focus-visible,
 
 /* v72: ruimere, open editor */
 .sidebar{overflow-y:auto!important;overflow-x:hidden!important}
+.sidebar .lib-list{flex:none!important;min-height:120px;max-height:34vh!important;overflow-y:auto!important;margin:0 8px}
+.sidebar .lib-label{flex:none}
+#reautoDlg{z-index:400}
 .rig-tools{width:auto!important;box-sizing:border-box}.rig-tools>*{min-width:0;box-sizing:border-box;width:auto!important;margin:0!important}
 .sidebar .new-cart-btn{margin:8px 16px!important;padding:14px 16px!important;border-radius:12px!important}
 .rig-tools .inspector-mini-btn{display:flex;align-items:center;gap:8px;justify-content:flex-start;padding:11px 12px!important;border-radius:11px!important;font-size:13px!important;min-height:42px;text-align:left}
@@ -1875,6 +1878,8 @@ button:focus-visible,
     <div class="new-cart-btn lib-open-btn" id="libOpenBtn">📚 Bibliotheek &amp; mappen</div>
     <div class="new-cart-btn lib-open-btn" id="sdAllBtn" style="background:linear-gradient(130deg,#00b97a,#2fa8ff);color:#fff;font-weight:800" title="Zet alle shows uit je bibliotheek in één keer op de SD-kaart (kies in Chrome/Edge de SD-kaart zelf)">💾 Alles naar SD-kaart</div>
     <div class="new-cart-btn lib-open-btn" id="rigLiveBtn" style="background:linear-gradient(130deg,#7b4dff,#2fa8ff);color:#fff;font-weight:800" title="Show via wifi naar de RIG sturen, of live meekijken op de echte strip">📡 RIG live</div>
+    <div class="lib-label" data-i18n="cartridgeLibrary">CARTRIDGE LIBRARY</div>
+    <div class="lib-list" id="libList"></div>
     <div class="rig-tools" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 16px">
       <button type="button" class="inspector-mini-btn" id="toolMoment" title="Groot speciaal effect op de afspeelkop (toets M)">✨ <span>Moment</span></button>
       <button type="button" class="inspector-mini-btn" id="toolPolish" title="Mooier maken: geen wit, minder herhaling">🪄 <span>Mooier</span></button>
@@ -1893,8 +1898,6 @@ button:focus-visible,
     <div class="new-cart-btn lib-open-btn" id="vrExportBtn" style="display:none" title="Bewaar deze show (met muziek) als .rigvr-bestand voor de VR-versie op je Quest">🥽 Naar VR (bestand)</div>
     <div class="new-cart-btn lib-open-btn" id="vrImportBtn" style="display:none" title="Een .rigvr-bestand uit VR terug in je bibliotheek zetten">⬆ VR-bestand openen</div>
     <input type="file" id="vrImportFile" class="hidden-file" accept=".rigvr,application/json">
-    <div class="lib-label" data-i18n="cartridgeLibrary">CARTRIDGE LIBRARY</div>
-    <div class="lib-list" id="libList"></div>
   </div>
 
   <!-- TOP DOCK -->
@@ -6216,7 +6219,7 @@ button:focus-visible,
         await runAuto(); toast('Kleurschaal: ' + HEAT_SCALES[currentCartridge.autoHeat].name + ' (hard blijft rood)');
       }else{ currentCartridge.autoSeed = (currentCartridge.autoSeed || 1) + 1; await runAuto(); toast('Ander palet gekozen'); }
     });
-    $('autoRedo').addEventListener('click', async () => { const sets = await askAutoSettings(currentCartridge); if(!sets) return;
+    $('autoRedo').addEventListener('click', async () => { panel.remove(); const sets = await askAutoSettings(currentCartridge, true); if(!sets){ openAutoPanel(); return; }
       if(!sets.keep){ const {keep, ...o} = sets; Object.assign(currentCartridge, o); } await runAuto({reanalyse: true}); openAutoPanel(); });
     $('autoOff').addEventListener('click', () => {
       currentCartridge.cues.forEach(c => { delete c.auto; });
@@ -7222,16 +7225,16 @@ button:focus-visible,
     toast('🎬 Filmpje gedownload', 5000);
   }
   // Instellingen kiezen vóór AUTO opnieuw maakt (zelfde keuzes als in het AUTO-venster)
-  function askAutoSettings(base){
+  function askAutoSettings(base, single){
     return new Promise(resolve => {
-      const b = base || {}, st = {keep: true, autoStyle: b.autoStyle || 'eigen', autoWheel: b.autoWheel || '', autoDensity: b.autoDensity === undefined ? 50 : b.autoDensity,
+      const b = base || {}, st = {keep: !single, autoStyle: b.autoStyle || 'eigen', autoWheel: b.autoWheel || '', autoDensity: b.autoDensity === undefined ? 50 : b.autoDensity,
         autoLevel: b.autoLevel === undefined ? 1 : b.autoLevel, autoColorMode: b.autoColorMode || 'muziek', autoPulse: b.autoPulse === undefined ? 2 : b.autoPulse,
         autoSens: b.autoSens === undefined ? 2 : b.autoSens, autoLayout: b.autoLayout || 'midden', autoLead: b.autoLead !== false, safeLight: !!b.safeLight};
       const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(o => `<button type="button" data-v="${o[0]}" class="${String(st[key]) === String(o[0]) ? 'sel' : ''}">${o[1]}</button>`).join('')}</div>`;
       const m = document.createElement('div'); m.className = 'rig-modal'; m.id = 'reautoDlg';
       m.innerHTML = `<div class="rig-card auto-card"><div class="rig-card-head"><div><div class="rig-kicker">AUTO</div><h3>Opnieuw maken: kies je instellingen</h3></div><span class="close-x" data-x>✕</span></div>
-        <label class="safe-toggle"><input type="checkbox" id="raKeep" checked> Elke show houdt zijn eigen instellingen (alleen opnieuw beluisteren)</label>
-        <div id="raSets" style="opacity:.45;pointer-events:none">
+        <label class="safe-toggle" style="${single ? 'display:none' : ''}"><input type="checkbox" id="raKeep" ${single ? '' : 'checked'}> Elke show houdt zijn eigen instellingen (alleen opnieuw beluisteren)</label>
+        <div id="raSets" style="${single ? '' : 'opacity:.45;pointer-events:none'}">
         <div class="auto-level"><span>Stijl</span>${seg('autoStyle', [['eigen','Zoals hieronder'],['auto','🧠 Auto']].concat(Object.entries(AUTO_STYLES).map(([k, v]) => [k, v.name])))}</div>
         <div class="auto-level"><span>Kleurpalet</span>${seg('autoWheel', [['', '✨ Slim (standaard)']].concat(Object.entries(AUTO_PALETTES).map(([k, v]) => [k, v.name])))}</div>
         <div class="auto-level"><span>Rustig ↔ Gek</span><div style="display:flex;align-items:center;gap:10px;flex:1"><span>🌙</span><input type="range" id="raDens" min="0" max="100" step="5" value="${st.autoDensity}" style="flex:1"><span>🔥</span></div></div>
@@ -7327,7 +7330,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v72';
+  const EDITOR_VERSION = 'v73';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
