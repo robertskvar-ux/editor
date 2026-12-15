@@ -5800,6 +5800,18 @@ button:focus-visible,
       const col = (c.stops && c.stops[0] && c.stops[0].c) || '#7B4DFF';
       [[0.08, 0, 45], [0.19, 30, 100]].forEach(([dt, z0, z1]) => addX('led-hits', c.start + dt, 0.06, {pattern: 'solid', stops: [{p: 0, c: col}], bright: 90, zoneFrom: z0 + Math.floor(rnd() * 20), zoneTo: z1, fadeOut: 0.05}));
     });
+    // 6. EPISCHE BOOG: de 8 maten voor elke drop worden steeds feller (opbouw), en de LAATSTE drop is de grootste van het liedje
+    const drops = (an.sections || []).map((s, k) => ({s, k})).filter(x => x.k > 0 && x.s.type === 'drop');
+    drops.forEach((x, di) => {
+      const d0 = abs(x.s.t0), b0 = Math.max(sc.start, d0 - bl4 * 8);
+      cues.forEach(c => { if(!isLedLane(c) || c.start < b0 || c.start >= d0 - 0.5) return;
+        const k = (c.start - b0) / (d0 - b0); c.bright = Math.max(5, Math.min(100, Math.round((c.bright || 100) * (0.8 + 0.45 * k)))); });
+      if(di === drops.length - 1 && drops.length > 1){
+        const d1 = abs(x.s.t1);
+        cues.forEach(c => { if(isLedLane(c) && c.start >= d0 && c.start < d1) c.bright = Math.min(100, Math.round((c.bright || 100) * 1.12)); });
+        for(let t = d0 + bl4; t < d1 - bl4; t += bl4 * 4) addX('led-x', t, bl4, {pattern: 'paint', anim: 'dualscan', pix: pixGrad([colAt(t), col2(t), colAt(t)]), speed: 80, bright: 85, fadeOut: bl4 * 0.3});
+      }
+    });
     // 5. nooit donker terwijl er muziek is: donkere gaten krijgen een zachte gloed in de kleur van de frase
     { const N = 50, blk = [];
       (an.sections || []).forEach((sec, k) => { if(k && sec.type === 'drop'){ const t = abs(sec.t0); blk.push([t - 0.5, t]); } });
@@ -7146,7 +7158,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-15 · v67';
+  const EDITOR_VERSION = '2026-12-15 · v68';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
