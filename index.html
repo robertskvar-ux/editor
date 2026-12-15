@@ -3445,7 +3445,9 @@ button:focus-visible,
   // en een witte chip die altijd uit blijft. Dat zijn 100 chips en 50 lichtjes.
   function stripCfg(){
     const s = currentCartridge.strip || (currentCartridge.strip = {});
-    s.v = 5; s.count = 100; s.map = 'RBGOOO'; s.mix = 'off';
+    let fine = null; try{ fine = JSON.parse(localStorage.getItem('rig-fine') || 'null'); }catch(e){}
+    if(fine && fine.on){ s.v = 6; s.count = fine.chips || 100; s.map = 'RBG'; s.mix = 'off'; }      // FIJNE STAND: elke chip een eigen lichtje
+    else { s.v = 5; s.count = 100; s.map = 'RBGOOO'; s.mix = 'off'; }
     return s;
   }
   function ledLights(cfg){ return Math.max(1, Math.min(400, Math.floor(cfg.count * 3 / cfg.map.length))); }
@@ -7128,7 +7130,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = '2026-12-15 · v63';
+  const EDITOR_VERSION = '2026-12-15 · v64';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -8943,6 +8945,8 @@ button:focus-visible,
     p.innerHTML = `<div class="rig-card"><div class="rig-card-head"><div><div class="rig-kicker">RIG</div><h3>📡 Rechtstreeks naar de RIG</h3></div><span class="close-x" id="rigClose">✕</span></div>
       <p class="led-cap">Je laptop en de RIG moeten op dezelfde wifi zitten. Er opent een klein venstertje: laat dat open.</p>
       <div style="display:flex;gap:8px;align-items:center"><input id="rigAddr" value="${rigLink.addr}" style="flex:1;padding:10px;border-radius:10px"><button type="button" class="inspector-mini-btn" id="rigGo">${ok ? '✅ Verbonden' : 'Verbinden'}</button></div>
+      <label class="safe-toggle" style="margin-top:12px;display:block"><input type="checkbox" id="rigFine" ${(JSON.parse(localStorage.getItem('rig-fine') || '{}').on) ? 'checked' : ''}> ✨ Fijne stand: elke chip een eigen lichtje (kleinere stukjes, vloeiender)</label>
+      <div class="led-cap">Chips op je strip: <select id="rigChips">${[100, 150, 200, 300, 400].map(n => `<option ${(JSON.parse(localStorage.getItem('rig-fine') || '{}').chips || 100) == n ? 'selected' : ''}>${n}</option>`).join('')}</select> — zet dezelfde stand ook op de RIG (telefoon → Meer → Ledstrip).</div>
       <div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="inspector-mini-btn" id="rigUsb">🔌 USB-C ${link.usbW ? '✓' : ''}</button><button type="button" class="inspector-mini-btn" id="rigBle">🔵 Bluetooth ${link.ble ? '✓' : ''}</button></div>
       <p class="led-cap">USB-C = kabel tussen laptop en RIG: het snelst. De editor kiest vanzelf de snelste verbinding.</p>
       <label class="safe-toggle" style="margin-top:14px;display:block"><input type="checkbox" id="rigLive" ${rigLink.live ? 'checked' : ''}> 💡 Live: de echte strip doet mee met de editor (afspelen en schuiven)</label>
@@ -8954,6 +8958,8 @@ button:focus-visible,
     $('rigGo').onclick = () => { rigLink.addr = $('rigAddr').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '') || 'rig.local'; rigOpen(); };
     $('rigLive').onchange = e => { rigLink.live = e.target.checked; rigLink.last = ''; updateRigBtn(); };
     $('rigSend').onclick = rigSendShow;
+    const saveFine = () => { localStorage.setItem('rig-fine', JSON.stringify({on: $('rigFine').checked, chips: Number($('rigChips').value)})); stripCfg(); renderCues(); setFxForTime(currentTimeNow()); toast($('rigFine').checked ? '✨ Fijne stand: ' + ledLights(stripCfg()) + ' lichtjes' : 'Gewone stand: 50 lichtjes'); };
+    $('rigFine').onchange = saveFine; $('rigChips').onchange = saveFine;
     $('rigUsb').onclick = async () => { await usbConnect(); openRigPanel(); };
     $('rigBle').onclick = async () => { await bleConnect(); openRigPanel(); };
   }
