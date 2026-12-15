@@ -9418,41 +9418,120 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   function applyBigText(on){ document.body.style.zoom = on ? '1.15' : ''; localStorage.setItem('rig-big', on ? '1' : ''); }
   applyBigText(!!localStorage.getItem('rig-big'));
   // ❓ RONDLEIDING voor nieuwe gebruikers
-  function startTour(){
-    const steps = [
-      ['autoBtn', 'Dit is AUTO: één klik en de editor maakt zelf een hele lichtshow op je liedje.'],
-      ['libOpenBtn', 'Je bibliotheek: al je shows, in mappen, met zoeken.'],
-      ['sdAllBtn', 'Klaar? Zet al je shows in één keer op de SD-kaart.'],
-      ['rigLiveBtn', 'Of stuur een show rechtstreeks via wifi naar de RIG, en zie live mee op de echte strip.'],
-      ['toolMoment', 'Tik tijdens het afspelen op ✨ (of de toets M) voor een groot speciaal effect precies op dat moment.'],
-      ['toolScore', 'Benieuwd hoe episch je show is? De score zegt het, met tips.']];
-    let k = 0;
+  // ❓ RONDLEIDING + HANDLEIDING: hoofdstukken, elke knop uitgelegd
+  const TOUR = [
+    {t: '👋 Beginnen', s: [
+      [null, 'Welkom bij de RIG-editor! Hier maak je lichtshows op muziek voor je RIG. Je kan alles in stapjes leren: kies een hoofdstuk, of klik telkens op <b>Volgende</b>.'],
+      ['newCartBtn', '<b>Nieuwe cartridge</b> = een nieuwe, lege show. Een "cartridge" is gewoon één show: liedje(s) + licht.'],
+      ['titleIn', 'Geef je show hier een <b>naam</b>. Daaronder kan je de artiest invullen en een kleur kiezen voor het scherm van de RIG.'],
+      ['artworkSlot', 'Klik hier om een <b>hoes</b> (foto) te kiezen. Die zie je straks groot op het scherm van de RIG.'],
+      ['importAudioBtn', '<b>Liedjes toevoegen</b>: kies een MP3- of WAV-bestand van je computer. Je mag er meerdere na elkaar zetten.'],
+      ['songList', 'Hier staan de liedjes van deze show. De golf ernaast toont hoe luid het liedje is.'],
+      ['playBtn', '<b>Afspelen</b> (of spatiebalk). Je hoort de muziek en ziet het licht in het voorbeeld meebewegen.']]},
+    {t: '⚡ AUTO (zelf laten maken)', s: [
+      ['autoBtn', '<b>AUTO</b> luistert naar je liedje en maakt zelf een volledige lichtshow: rustige stukken zacht, opbouw steeds feller, drops ontploffen. Eén klik is genoeg.'],
+      ['autoBtn', 'In het AUTO-venster kies je de <b>stijl</b> (club, chill, romantisch…), het <b>kleurpalet</b>, hoe <b>druk</b> het mag zijn, en de schuif <b>Rustig ↔ Gek</b>.'],
+      ['autoBtn', '<b>Extra</b>: 💥 WOW-drops (drops nog groter), 🎁 Verras me (willekeurige stijl), 👍/👎 (AUTO onthoudt wat je mooi vindt), 🧠 Zoals ik het mooi vind, 🎬 filmpje voor Insta/TikTok.'],
+      ['autoBtn', '<b>Versies</b>: 🎲 Nieuwe versie probeert iets anders, ↩ gaat terug, ⭐ bewaart een versie die je mooi vindt. <b>↻ Opnieuw beluisteren</b> laat je eerst alle instellingen kiezen.'],
+      ['toolTpl', '<b>Sjablonen</b>: kant-en-klare sferen (verjaardag, filmavond, kerst, gamen…). Klik er één en AUTO maakt de show in die stijl.']]},
+    {t: '🎛️ Zelf aanpassen', s: [
+      ['timelineOuter', 'Dit is de <b>tijdlijn</b>. Elke balk is een lichtblok. Sleep een blok om het te verschuiven, sleep de randen om het langer/korter te maken. Klik erop om het aan te passen.'],
+      ['miniMap', 'De <b>minikaart</b> toont je hele show in kleur. Klik erop om meteen naar dat stuk te springen.'],
+      ['addBtn', '<b>Toevoegen</b>: zet zelf een lichtblok, volume of effect op de tijdlijn (op de plek van de afspeelkop).'],
+      ['fxBtn', '<b>Effecten</b>: een grote bibliotheek met kant-en-klare lichteffecten (ook de 20 nieuwe ✨ animaties). Toets E opent hem ook.'],
+      ['toolMoment', '<b>Moment</b> (toets M): zet een groot speciaal effect precies waar de afspeelkop staat.'],
+      ['toolCalm', '<b>Rustiger hier</b>: maakt de 8 seconden rond de afspeelkop zachter (handig als iets te druk is).'],
+      ['toolPolish', '<b>Mooier maken</b>: haalt wit weg en minder herhaling, zonder je show te veranderen.'],
+      ['toolMarks', '<b>Markeringen</b>: zet labels zoals "drop" of "refrein" op de tijdlijn, zodat je je weg vindt.'],
+      ['undoBtn', '<b>Ongedaan maken</b> (Ctrl+Z) en <b>opnieuw</b> (Ctrl+Y). Je kan dus niets kapotmaken.'],
+      ['toolScore', '<b>Score</b> (toets S): hoe episch is je show? Je krijgt een cijfer en tips.'],
+      ['toolAB', '<b>A/B</b>: vergelijk twee versies van je show.']]},
+    {t: '👀 Bekijken', s: [
+      ['stagePreview', 'Het <b>podiumvoorbeeld</b> toont hoe het licht eruitziet terwijl je afspeelt.'],
+      ['liveStripWrap', 'De <b>live strip</b>: precies wat de 50 lichtjes van je strip doen.'],
+      ['podiumBtn', '<b>Podium</b>: groot scherm met de strip, handig om mee te kijken.'],
+      ['toolRoom', '<b>3D-kamer</b>: zie je show rondom aan het plafond van een kamer. Sleep om rond te kijken.'],
+      ['vrLinkBtn', '<b>Quest</b>: bekijk je show in VR met je Quest 3. Daar heb je ook een afstandsbediening (play, volgende, feest, moment).']]},
+    {t: '📚 Bibliotheek', s: [
+      ['saveBtn', '<b>Cartridge opslaan</b>: bewaart je show in de bibliotheek van deze browser. Dat gebeurt ook vanzelf.'],
+      ['libOpenBtn', '<b>Bibliotheek</b>: al je shows, met mappen en zoeken. Je kan meerdere liedjes uploaden en er meteen allemaal shows van laten maken.'],
+      ['libOpenBtn', 'Per show: <b>🔊</b> 10 seconden luisteren, 📁 verplaatsen, ✏️ hernoemen, ⧉ kopiëren. Met vinkjes kan je meerdere shows tegelijk: opnieuw AUTO maken, 🎨 stijl overnemen, 🔀 mixen.'],
+      ['libOpenBtn', 'Sorteer op <b>👍 Mijn mooiste shows</b> om je favorieten bovenaan te zien.'],
+      ['libList', 'Hier zie je ook je laatste shows. Klik om te openen.']]},
+    {t: '📡 Naar de RIG', s: [
+      ['sdAllBtn', '<b>Alles naar SD-kaart</b>: zet al je shows in één keer op de SD-kaart (kies in Chrome de kaart zelf).'],
+      ['exportBtn', '<b>Exporteren</b>: één show als bestanden, om zelf op de SD-kaart te zetten in de map /shows.'],
+      ['rigLiveBtn', '<b>RIG live</b>: stuur een show via wifi naar de RIG, of kijk live mee op de echte strip. Je laptop moet op dezelfde wifi zitten (nighthawk). Laat het kleine venstertje open.'],
+      [null, 'De RIG verbindt zelf met <b>nighthawk</b>. Lukt dat niet, dan maakt hij zijn eigen wifi <b>RIG</b> (wachtwoord rig12345). Open dan 192.168.4.1 op je telefoon.']]},
+    {t: '🎧 Live, film & game', s: [
+      ['toolLive', '<b>Spotify live</b>: speel Spotify/SoundCloud/YouTube in een ander tabblad. De strip reageert meteen, en het geluid kan uit de boxen van de RIG komen.'],
+      ['toolLive', 'In hetzelfde venster: <b>🎤 Luister via de microfoon</b>. Dan reageert het licht op muziek in de kamer (tv, radio, zingen). Op je telefoon: open de editor en tik op 🎤. Kaarsjes uitblazen geeft verjaardagsvuurwerk!'],
+      ['toolMedia', '<b>Film & Game</b>: een film wordt eerst geanalyseerd en speelt dan synchroon af (met bioscoopmodus en bliksem). Bij een game reageert het licht live: schot = rode flits, explosie = oranje.'],
+      ['toolMedia', 'Kies een <b>profiel</b>: shooter, race, horror, voetbal (goal = goud), ruimte, onderwater, muziekgame, Minecraft. 🏆 = gewonnen (of toets W). ⏪ speelt de laatste 30 seconden opnieuw af.']]},
+    {t: '⏰ Wekker & RIG', s: [
+      ['alarmBtn', '<b>Wekker</b>: stel wekkers in met zonsopgang (licht vooraf), een geluid of je eigen liedje, werkdagen/weekend. Met een liedje speelt hij er nog een paar na elkaar en wordt hij langzaam luider.'],
+      [null, '<b>Op de RIG zelf</b>: veeg links/rechts op het speelscherm = volgend/vorig liedje. Veeg omhoog/omlaag = volume. Dubbeltik = pauze. Tik op ⭐ = favoriet. Lang drukken op een liedje = menu (wachtrij, wekker).'],
+      [null, '<b>Telefoon</b>: open rig.local. Daar kan je spelen, sfeer kiezen (alle kleuren!), 🎉 Feest, ✨ Moment, een bericht op het scherm sturen, een afteller zetten, wekkers, en de gast-modus voor vrienden.']]},
+    {t: '💡 Tips', s: [
+      ['toolSimple', '<b>Simpel</b>: verbergt de knoppen die je niet nodig hebt. Nog eens klikken = alles terug.'],
+      ['toolKeys', '<b>Sneltoetsen</b>: spatie = afspelen, M = moment, E = effecten, S = score, ? = dit overzicht.'],
+      ['toolBig', '<b>Grote letters</b> als het te klein is.'],
+      [null, 'Het licht is <b>nooit wit</b>: de editor en de RIG halen wit er altijd uit. Veel plezier! 🎉']]}
+  ];
+  function startTour(chap){
+    if(chap === undefined){ openTourMenu(); return; }
+    let ci = chap, k = 0;
     const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;z-index:99999;max-width:300px;background:linear-gradient(130deg,#7b4dff,#2fa8ff);color:#fff;padding:14px 16px;border-radius:16px;box-shadow:0 10px 40px #000a;font-size:15px';
+    box.style.cssText = 'position:fixed;z-index:99999;width:340px;max-width:92vw;background:linear-gradient(130deg,#7b4dff,#2fa8ff);color:#fff;padding:16px 18px;border-radius:18px;box-shadow:0 10px 40px #000a;font-size:15px;line-height:1.45';
     const ring = document.createElement('div');
-    ring.style.cssText = 'position:fixed;z-index:99998;border:3px solid #ff8a00;border-radius:12px;box-shadow:0 0 0 9999px #0008;pointer-events:none;transition:all .25s';
+    ring.style.cssText = 'position:fixed;z-index:99998;border:3px solid #ff8a00;border-radius:12px;box-shadow:0 0 0 9999px #0009;pointer-events:none;transition:all .25s';
     document.body.append(ring, box);
+    const end = () => { box.remove(); ring.remove(); localStorage.setItem('rig-tour', '1'); };
     const show = () => {
-      while(k < steps.length && !$(steps[k][0])) k++;
-      if(k >= steps.length){ box.remove(); ring.remove(); localStorage.setItem('rig-tour', '1'); return; }
-      const el = $(steps[k][0]), r = el.getBoundingClientRect();
-      el.scrollIntoView({block: 'nearest'});
-      Object.assign(ring.style, {left: (r.left - 6) + 'px', top: (r.top - 6) + 'px', width: (r.width + 12) + 'px', height: (r.height + 12) + 'px'});
-      box.style.left = Math.min(innerWidth - 320, Math.max(10, r.left)) + 'px';
-      box.style.top = (r.bottom + 14 + 120 < innerHeight ? r.bottom + 14 : Math.max(10, r.top - 150)) + 'px';
-      box.innerHTML = `<div style="opacity:.8;font-size:12px">Stap ${k + 1} van ${steps.length}</div><div style="margin:6px 0 10px">${steps[k][1]}</div>
-        <button type="button" style="background:#fff;color:#5b3df0;border:0;border-radius:10px;padding:8px 14px;font-weight:800">${k === steps.length - 1 ? 'Klaar 🎉' : 'Volgende ›'}</button>
-        <button type="button" style="background:transparent;color:#fff;border:0;margin-left:8px;opacity:.8">overslaan</button>`;
-      const [nx, sk] = box.querySelectorAll('button');
-      nx.onclick = () => { k++; show(); };
-      sk.onclick = () => { k = steps.length; show(); };
+      if(k >= TOUR[ci].s.length){ if(ci + 1 < TOUR.length){ ci++; k = 0; } else { end(); toast('Rondleiding klaar 🎉 (❓ Rondleiding = opnieuw)'); return; } }
+      if(k < 0){ if(ci > 0){ ci--; k = TOUR[ci].s.length - 1; } else k = 0; }
+      const [id, txt] = TOUR[ci].s[k], el = id && $(id), r = el && el.offsetParent !== null ? el.getBoundingClientRect() : null;
+      if(r && r.width){ el.scrollIntoView({block: 'nearest'}); const r2 = el.getBoundingClientRect();
+        Object.assign(ring.style, {display: '', left: (r2.left - 6) + 'px', top: (r2.top - 6) + 'px', width: (r2.width + 12) + 'px', height: (r2.height + 12) + 'px'});
+        box.style.left = Math.min(innerWidth - 360, Math.max(10, r2.left)) + 'px'; box.style.top = (r2.bottom + 14 + 200 < innerHeight ? r2.bottom + 14 : Math.max(10, r2.top - 230)) + 'px'; }
+      else { Object.assign(ring.style, {display: '', left: '50%', top: '50%', width: '0', height: '0'}); box.style.left = (innerWidth / 2 - 170) + 'px'; box.style.top = (innerHeight / 2 - 110) + 'px'; }
+      const tot = TOUR[ci].s.length;
+      box.innerHTML = `<div style="opacity:.85;font-size:12px;display:flex;justify-content:space-between"><span>${TOUR[ci].t}</span><span>${k + 1}/${tot} · hoofdstuk ${ci + 1}/${TOUR.length}</span></div>
+        <div style="height:4px;background:#fff3;border-radius:2px;margin:6px 0 10px"><div style="height:100%;width:${(k + 1) / tot * 100}%;background:#fff;border-radius:2px"></div></div>
+        <div style="margin-bottom:12px">${txt}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="prev" style="background:#fff3;color:#fff;border:0;border-radius:10px;padding:8px 12px">‹ Terug</button>
+        <button type="button" data-a="next" style="background:#fff;color:#5b3df0;border:0;border-radius:10px;padding:8px 14px;font-weight:800">${k === tot - 1 ? (ci + 1 < TOUR.length ? 'Volgend hoofdstuk ›' : 'Klaar 🎉') : 'Volgende ›'}</button>
+        <button type="button" data-a="menu" style="background:transparent;color:#fff;border:0;opacity:.85">☰ hoofdstukken</button>
+        <button type="button" data-a="stop" style="background:transparent;color:#fff;border:0;opacity:.85">sluiten</button></div>`;
+      box.onclick = e => { const a = e.target.dataset && e.target.dataset.a; if(!a) return;
+        if(a === 'next'){ k++; show(); } else if(a === 'prev'){ k--; show(); } else if(a === 'menu'){ end(); openTourMenu(); } else end(); };
     };
     show();
   }
+  function openTourMenu(){
+    const m = document.createElement('div'); m.className = 'rig-modal'; m.id = 'tourMenu';
+    m.innerHTML = `<div class="rig-card" style="max-width:720px"><div class="rig-card-head"><div><div class="rig-kicker">UITLEG</div><h3>❓ Wat wil je leren?</h3></div><span class="close-x" data-x>✕</span></div>
+      <p class="led-cap">Kies een hoofdstuk: ik wijs elke knop aan en leg uit wat hij doet. Of lees alles in één keer.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px">${TOUR.map((c, i) => `<button type="button" data-c="${i}" style="text-align:left;padding:14px;border-radius:14px;background:#ffffff0d;border:1px solid #ffffff18;color:inherit;cursor:pointer;font-size:15px"><b>${c.t}</b><div class="led-cap">${c.s.length} stapjes</div></button>`).join('')}</div>
+      <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="auto-big" data-c="0" style="width:auto;padding:10px 20px">▶ Alles van begin tot einde</button><button type="button" class="inspector-mini-btn" data-read="1">📖 Lees alles (handleiding)</button></div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener('click', e => { if(e.target === m || e.target.closest('[data-x]')){ m.remove(); return; }
+      const c = e.target.closest('[data-c]'); if(c){ m.remove(); startTour(+c.dataset.c); return; }
+      if(e.target.closest('[data-read]')){ m.remove(); openManual(); } });
+  }
+  function openManual(){
+    const m = document.createElement('div'); m.className = 'rig-modal'; m.id = 'manual';
+    m.innerHTML = `<div class="rig-card" style="max-width:780px;max-height:86vh;overflow:auto"><div class="rig-card-head"><div><div class="rig-kicker">HANDLEIDING</div><h3>📖 Alles over de RIG</h3></div><span class="close-x" data-x>✕</span></div>
+      <input id="manQ" placeholder="🔍 Zoek in de uitleg, bv. wekker of SD" style="width:100%;padding:10px;border-radius:10px;border:1px solid #333;background:#0c0e12;color:inherit;margin-bottom:10px">
+      <div id="manBody">${TOUR.map(c => `<section><h3 style="margin:18px 0 6px">${c.t}</h3>${c.s.map(x => `<p class="man-p" style="margin:6px 0;line-height:1.5">${x[1]}</p>`).join('')}</section>`).join('')}</div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener('click', e => { if(e.target === m || e.target.closest('[data-x]')) m.remove(); });
+    $('manQ').oninput = e => { const q = e.target.value.toLowerCase(); m.querySelectorAll('.man-p').forEach(p => p.style.display = !q || p.textContent.toLowerCase().includes(q) ? '' : 'none'); };
+  }
   [['rigLiveBtn', openRigPanel], ['toolMoment', insertMoment], ['toolPolish', polishShow], ['toolScore', showScore], ['toolFx', openFxLibrary], ['toolKeys', showShortcuts],
-   ['toolBig', () => { const on = !localStorage.getItem('rig-big'); applyBigText(on); toast(on ? 'Grotere letters' : 'Normale letters'); }], ['toolTour', startTour]]
+   ['toolBig', () => { const on = !localStorage.getItem('rig-big'); applyBigText(on); toast(on ? 'Grotere letters' : 'Normale letters'); }], ['toolTour', () => startTour()]]
     .forEach(([id, fn]) => { const el = $(id); if(el) el.addEventListener('click', fn); });
-  if(!localStorage.getItem('rig-tour')) setTimeout(startTour, 1800);
+  if(!localStorage.getItem('rig-tour')) setTimeout(() => startTour(0), 1800);
 
   // =====================================================================
   //  🎧 LIVE MET SPOTIFY / SOUNDCLOUD / YOUTUBE: de strip reageert live op wat je laptop afspeelt
