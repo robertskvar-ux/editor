@@ -2919,7 +2919,7 @@ button:focus-visible,
   function libMetaOf(cart){
     return {id: cart.id, title: cart.title || '', artist: cart.artist || '', folder: cart.folder || '', tags: cart.tags || [],
       savedAt: cart.savedAt || 0, songs: (cart.songs || []).map(s => s.name), cues: (cart.cues || []).length,
-      auto: !!cart.autoMode, thumb: cart.artworkDataUrl && cart.artworkDataUrl.length < 80000 ? cart.artworkDataUrl : null};
+      auto: !!cart.autoMode, rating: cart.rating || 0, thumb: cart.artworkDataUrl && cart.artworkDataUrl.length < 80000 ? cart.artworkDataUrl : null};
   }
   async function libMigrate(){
     if(localStorage.getItem('rig-lib-migrated')) return;
@@ -5849,6 +5849,61 @@ button:focus-visible,
       currentCartridge.cues.push(cue);
     }
   }
+  // ===== EXTRA'S v71: refrein-handtekening, laatste refrein groots, echte stiltes, solo's, piano-druppels, filmische intro, WOW =====
+  function autoExtras(cues, an, sc, rnd, o){
+    const tr = sc.trimOffset || 0, songEnd = sc.start + sc.dur, bl = an.beatLen || 0.5, bl4 = bl * 4;
+    const abs = t => sc.start + t - tr, inSong = t => t > sc.start + 0.3 && t < songEnd - 0.3;
+    const add = (lane, st, d, pp) => { if(!inSong(st)) return null; const c = mkLed(lane, st, Math.max(0.05, Math.min(d, songEnd - st)), pp); c.auto = true; cues.push(c); return c; };
+    const secs = an.sections || [];
+    const SIGS = [['#FF2D7A', '#7B4DFF'], ['#00C9E0', '#7B4DFF'], ['#FF8A00', '#FF2D7A'], ['#00D68F', '#00C9E0'], ['#7B4DFF', '#FF8A00']];
+    const sig = SIGS[strSeed(String(sc.songId)) % SIGS.length];
+    // 3. refrein-handtekening: elk refrein (luid stuk) begint met precies hetzelfde effect, zodat je het herkent
+    const highs = secs.map((x, k) => ({x, k})).filter(q => q.x.type === 'high' || q.x.type === 'drop');
+    highs.forEach(q => { if(q.x.type === 'drop') return; const a = abs(q.x.t0);
+      add('led-x', a, bl4, {pattern: 'paint', anim: 'wipeinout', pix: pixGrad([sig[0], sig[1], sig[0]]), bright: 90, fadeOut: bl});
+      add('led-x', a + bl4, bl4 * 0.75, {pattern: 'paint', anim: 'dualscan', pix: pixGrad([sig[1], sig[0], sig[1]]), speed: 70, bright: 80, fadeOut: bl * 0.5}); });
+    // 4. het laatste refrein is het grootste van het liedje
+    if(highs.length > 1){ const L = highs[highs.length - 1].x, a = abs(L.t0), b = abs(L.t1);
+      cues.forEach(c => { if(isLedLane(c) && c.start >= a && c.start < b) c.bright = Math.min(100, Math.round((c.bright || 100) * 1.15)); });
+      for(let t = a; t < b - bl4; t += bl4 * 2) add('led-fx', t, bl4 * 0.8, {pattern: 'paint', anim: 'explode', pix: pixRadial(sig[0], sig[1]), speed: 45, bright: 95, fadeOut: bl});
+      for(let t = a + bl4; t < b - bl4; t += bl4 * 4) add('led-x', t, bl4, {pattern: 'paint', anim: 'glitter', pix: pixGrad([sig[1], sig[0]]), speed: 60, bright: 70, fadeOut: bl}); }
+    // 5. echte stilte midden in het liedje = echt donker, en daarna een knal
+    if(an.audible){ let run = -1; const A = an.audible;
+      for(let i = 0; i <= A.length; i++){ const q = i < A.length && A[i] === 0;
+        if(q && run < 0) run = i;
+        if(!q && run >= 0){ const t0 = abs(run * 0.25), t1 = abs(i * 0.25);
+          const inDrop = secs.some(x => x.type === 'drop' && abs(x.t0) - 1 < t1 && abs(x.t1) > t0);
+          if(t1 - t0 >= 1.0 && !inDrop && t0 > sc.start + 2 && t1 < songEnd - 2){
+            for(let j = cues.length - 1; j >= 0; j--){ const c = cues[j]; if(!isLedLane(c)) continue; const e = c.start + c.dur;
+              if(e <= t0 || c.start >= t1) continue;
+              if(c.start >= t0 && e <= t1){ cues.splice(j, 1); continue; }
+              if(c.start < t0){ if(e > t1){ const cp = Object.assign({}, c, {id: (c.id || '') + 's' + i, start: t1, dur: e - t1}); cues.push(cp); } c.dur = Math.max(0.05, t0 - c.start); }
+              else { c.dur = e - t1; c.start = t1; } }
+            add('led-hits', t1, 0.6, {pattern: 'solid', stops: [{p: 0, c: sig[0]}], bright: 100, fadeIn: 0.005, fadeOut: 0.5});
+            add('led-fx', t1 + 0.02, 1, {pattern: 'paint', anim: 'explode', pix: pixRadial(sig[1], sig[0]), speed: 60, bright: 95, fadeOut: 0.6}); }
+          run = -1; } } }
+    // 7. solo (veel hoge tonen in een niet-rustig stuk, zonder zang) = snelle lopende lichtjes
+    if(an.beats && an.hiB){ const ldAt = t => leadOver(an, t, t + bl * 2).frac;
+      let cnt = 0;
+      for(let i = 0; i < an.beats.length && cnt < 60; i += 2){ const t = an.beats[i], sec = secs.find(x => t >= x.t0 && t < x.t1);
+        if(!sec || sec.type === 'calm' || sec.type === 'break') continue;
+        if(an.hiB[i] > 0.8 && (an.loudB ? an.loudB[i] > 0.45 : true) && ldAt(t) < 0.3){ cnt++;
+          add('led-x', abs(t), bl * 2, {pattern: 'paint', anim: 'move', pix: pixTwinComet(sig[i % 2], 6), speed: 120, bright: 75, reverse: (i / 2) % 2 === 1, fadeOut: bl * 0.4}); } } }
+    // 8. piano / rustige stukken: zachte druppels licht op willekeurige plekken
+    secs.forEach(x => { if(x.type !== 'calm' && x.type !== 'break') return;
+      (an.beats || []).forEach((t, i) => { if(t < x.t0 || t >= x.t1 || rnd() < 0.45) return;
+        const z = Math.floor(rnd() * 92), c = SIGS[(i + 2) % SIGS.length][i % 2];
+        add('led-x', abs(t), bl * 2.5, {pattern: 'solid', stops: [{p: 0, c}], bright: 40 + Math.round(rnd() * 20), zoneFrom: z, zoneTo: z + 6 + Math.floor(rnd() * 4), fadeIn: 0.05, fadeOut: bl * 2}); }); });
+    // 9. filmische intro: de eerste 5 seconden komt het licht langzaam op
+    const I = Math.min(5, sc.dur * 0.1);
+    cues.forEach(c => { if(!isLedLane(c) || c.start >= sc.start + I) return; const k = Math.max(0, c.start - sc.start) / I; c.bright = Math.max(4, Math.round((c.bright || 100) * (0.15 + 0.85 * k))); });
+    // 1. WOW: enkel de drops nog groter
+    if(o.wow){ secs.forEach((x, k) => { if(x.type !== 'drop') return; const a = abs(x.t0), b = abs(x.t1);
+      cues.forEach(c => { if(isLedLane(c) && c.start >= a && c.start < b) c.bright = Math.min(100, Math.round((c.bright || 100) * 1.25)); });
+      for(let t = a; t < b - bl; t += bl4) add('led-fx', t, bl4 * 0.6, {pattern: 'paint', anim: 'explode', pix: pixRadial(sig[k % 2], sig[1 - k % 2]), speed: 65, bright: 100, fadeOut: bl});
+      for(let t = a + bl * 2; t < b - bl; t += bl4 * 2) add('led-x', t, bl * 1.5, {pattern: 'paint', anim: 'dualscan', pix: pixGrad([sig[0], sig[1], sig[0]]), speed: 95, bright: 90, fadeOut: bl * 0.4}); }); }
+    noWhite(cues, () => rgbToHsv(...hexToRgb(sig[0]))[0]);
+  }
   async function runAuto(opts = {}){
     if(autoBusy) return lastAutoReport;
     autoBusy = true;
@@ -5897,6 +5952,7 @@ button:focus-visible,
           lead: currentCartridge.autoLead !== false, pulse: PULSE_AMT > 0, wheel: wheel ? wheel.c : null,
           songHue: ((strSeed(sc.songId + ':' + seed) % 41) - 20) + (seed - 1) * 23});
         autoPolishSong(res.cues, an, sc, styleKey, dens, rnd);
+        autoExtras(res.cues, an, sc, rnd, {wow: !!currentCartridge.autoWow});
         res.genre = genre.name; res.styleKey = styleKey;
         // elk geluidje van dit liedje naar de tijdlijn (alleen binnen het blok van het liedje)
         if(PULSE_AMT > 0 && an.pulses){
@@ -6100,6 +6156,8 @@ button:focus-visible,
           <div class="seg" id="autoWheel">${[['', '✨ Slim (standaard)']].concat(Object.entries(AUTO_PALETTES).map(([k, v]) => [k, v.name])).map(o => `<button type="button" data-v="${o[0]}" class="${(currentCartridge.autoWheel || '') === o[0] ? 'sel' : ''}">${o[1]}</button>`).join('')}</div></div>
         <div class="auto-level"><span>Rustig ↔ Gek</span>
           <div style="display:flex;align-items:center;gap:10px;flex:1"><span>🌙</span><input type="range" id="autoDensity" min="0" max="100" step="5" value="${currentCartridge.autoDensity === undefined ? 50 : currentCartridge.autoDensity}" style="flex:1"><span>🔥</span></div></div>
+        <div class="auto-level"><span>Extra</span>
+          <div class="seg" id="autoExtra"><button type="button" data-v="wow" class="${currentCartridge.autoWow ? 'sel' : ''}" title="Alleen de drops nog groter">💥 WOW-drops</button><button type="button" data-v="surprise">🎁 Verras me</button><button type="button" data-v="learn" title="Neemt de instellingen die je het vaakst 👍 gaf">🧠 Zoals ik het mooi vind</button><button type="button" data-v="up" class="${currentCartridge.rating === 1 ? 'sel' : ''}">👍</button><button type="button" data-v="down" class="${currentCartridge.rating === -1 ? 'sel' : ''}">👎</button><button type="button" data-v="video" title="Filmpje (staand, 9:16) van je show om te delen">🎬 Filmpje voor Insta/TikTok</button></div></div>
         <div class="auto-level"><span>Versies</span>
           <div class="seg" id="autoVersions"><button type="button" data-v="prev">↩ Vorige versie</button><button type="button" data-v="next">🎲 Nieuwe versie</button><button type="button" data-v="fav">⭐ Bewaar deze</button>${(currentCartridge.autoFavs || []).map((f, i) => `<button type="button" data-v="f${i}" title="Terug naar deze versie">⭐ ${f.name}</button>`).join('')}</div></div>
         <div class="auto-level"><span>Hoe druk?</span>
@@ -6134,6 +6192,7 @@ button:focus-visible,
     $('autoToggle').addEventListener('click', async () => {
       if(currentCartridge.autoMode){ toast('AUTO staat al aan'); return; }
       $('autoToggle').textContent = '⚡ Bezig…';
+      if(currentCartridge.autoStyle === undefined){ const L = autoLearnBest(); if(L){ Object.assign(currentCartridge, L); toast('🧠 AUTO gebruikt wat jij mooi vindt'); } }
       const rep = await runAuto();
       if(rep){ openAutoPanel(); }
       else $('autoToggle').textContent = '⚡ AUTO aanzetten';
@@ -6170,6 +6229,17 @@ button:focus-visible,
       Object.assign(currentCartridge, {autoStyle: T.style, autoWheel: T.wheel, autoDensity: T.dens}); currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast('Sjabloon: ' + T.name); });
     segPick('autoWheel', 'autoWheel');
     $('autoDensity').addEventListener('change', async e => { currentCartridge.autoDensity = Number(e.target.value); if(currentCartridge.autoMode) await runAuto(); else pushHistory(); });
+    $('autoExtra').addEventListener('click', async e => {
+      const bt = e.target.closest('button'); if(!bt) return; const v = bt.dataset.v;
+      if(v === 'wow'){ currentCartridge.autoWow = !currentCartridge.autoWow; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoWow ? '💥 Drops zijn nu nog groter' : 'WOW-drops uit'); return; }
+      if(v === 'surprise'){ const pick = a => a[Math.floor(Math.random() * a.length)];
+        Object.assign(currentCartridge, {autoStyle: pick(Object.keys(AUTO_STYLES)), autoWheel: pick([''].concat(Object.keys(AUTO_PALETTES))), autoDensity: 35 + Math.round(Math.random() * 13) * 5,
+          autoLevel: pick([1, 1, 2]), autoColorMode: pick(['muziek', 'palet']), autoLayout: pick(['midden', 'spiegel', 'vol']), autoSeed: (currentCartridge.autoSeed || 1) + 1 + Math.floor(Math.random() * 9)});
+        currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast('🎁 Verrassing: ' + ((AUTO_STYLES[currentCartridge.autoStyle] || {}).name || 'nieuwe stijl')); return; }
+      if(v === 'up' || v === 'down'){ currentCartridge.rating = v === 'up' ? 1 : -1; autoLearnRecord(currentCartridge); await saveCartridgeToStorage(currentCartridge); openAutoPanel(); toast(v === 'up' ? '👍 Onthouden: dit vind je mooi' : '👎 Onthouden: dit liever niet'); return; }
+      if(v === 'learn'){ const L = autoLearnBest(); if(!L){ toast('Geef eerst een paar shows een 👍'); return; } Object.assign(currentCartridge, L); currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast('🧠 Gemaakt zoals jij het mooi vindt'); return; }
+      if(v === 'video'){ panel.remove(); makeShareVideo(); return; }
+    });
     $('autoVersions').addEventListener('click', async e => {
       const bt = e.target.closest('button'); if(!bt) return; const v = bt.dataset.v;
       if(v === 'prev'){ currentCartridge.autoSeed = Math.max(1, (currentCartridge.autoSeed || 1) - 1); await runAuto(); toast('Vorige versie'); }
@@ -6778,7 +6848,8 @@ button:focus-visible,
       const hay = libNorm([m.title, m.artist, m.folder, (m.tags || []).join(' '), (m.songs || []).join(' ')].join(' '));
       return words.every(w => hay.includes(w));
     });
-    const by = {new: (a, b) => (b.savedAt || 0) - (a.savedAt || 0), name: (a, b) => (a.title || '').localeCompare(b.title || '', 'nl'),
+    if(lib.sort === 'best') list = list.filter(m => m.rating > 0);
+    const by = {best: (a, b) => (b.savedAt || 0) - (a.savedAt || 0), new: (a, b) => (b.savedAt || 0) - (a.savedAt || 0), name: (a, b) => (a.title || '').localeCompare(b.title || '', 'nl'),
                 artist: (a, b) => (a.artist || '').localeCompare(b.artist || '', 'nl') || (a.title || '').localeCompare(b.title || '', 'nl')};
     return list.sort(by[lib.sort] || by.new);
   }
@@ -6799,7 +6870,7 @@ button:focus-visible,
         <div class="libx-top">
           <input type="search" id="libxSearch" class="libx-search" placeholder="🔍 Zoek op naam, artiest, map of categorie…" value="${escH(lib.q)}">
           <select id="libxSort" class="libx-sel">
-            <option value="new">Nieuwste eerst</option><option value="name">Naam A-Z</option><option value="artist">Artiest A-Z</option></select>
+            <option value="new">Nieuwste eerst</option><option value="name">Naam A-Z</option><option value="artist">Artiest A-Z</option><option value="best">👍 Mijn mooiste shows</option></select>
           <button type="button" class="libx-btn primary" id="libxUpload" title="Kies meerdere liedjes: voor elk liedje wordt automatisch een volledige show gemaakt">⬆ Liedjes uploaden → automatische shows</button>
           <button type="button" class="libx-btn" id="libxExportFolder">⬇ Exporteer deze map</button>
           <span class="close-x" id="libxClose">✕</span>
@@ -6881,7 +6952,7 @@ button:focus-visible,
     bar.innerHTML = n ? `<b>${n} geselecteerd</b>
       <button type="button" class="libx-btn sm" data-act="selmove">📁 Naar map…</button>
       <button type="button" class="libx-btn sm" data-act="seltag">＃ Categorie toevoegen…</button>
-      <button type="button" class="libx-btn sm" data-act="selauto">⚡ Opnieuw AUTO maken</button>
+      <button type="button" class="libx-btn sm" data-act="selauto">⚡ Opnieuw AUTO maken</button><button type="button" class="libx-btn sm" data-act="selstyle" title="De AUTO-instellingen van de show die nu open staat overnemen">🎨 Stijl van open show overnemen</button>
       <button type="button" class="libx-btn sm" data-act="selexport">⬇ Exporteren</button>
       <button type="button" class="libx-btn sm danger" data-act="seldel">🗑 Verwijderen</button>
       <button type="button" class="libx-btn sm ghost" data-act="selnone">✕ Selectie wissen</button>`
@@ -6982,6 +7053,7 @@ button:focus-visible,
     }
     else if(act === 'selexport') libBatchExport(lib.metas.filter(m => ids.includes(m.id)));
     else if(act === 'selauto') libBatchReauto(ids);
+    else if(act === 'selstyle'){ const st = {keep: false}; LEARN_KEYS.concat(['autoLead', 'safeLight', 'autoPulse']).forEach(k => { if(currentCartridge[k] !== undefined) st[k] = currentCartridge[k]; }); libBatchReauto(ids, st); }
     else if(act === 'seldel'){
       if(!confirm(ids.length + ' shows definitief verwijderen? Dit kan niet ongedaan gemaakt worden.')) return;
       for(const id of ids){ await deleteCartridgeFromStorage(id); if(id === currentCartridge.id) currentCartridge.id = null; }
@@ -7095,6 +7167,47 @@ button:focus-visible,
   }
 
   // AUTO opnieuw laten maken voor gekozen shows (bv. na een nieuwe versie van de editor)
+  // 👍/👎 leren: welke instellingen vind je mooi?
+  const LEARN_KEYS = ['autoStyle', 'autoWheel', 'autoDensity', 'autoLevel', 'autoColorMode', 'autoPulse', 'autoSens', 'autoLayout', 'autoWow'];
+  function autoLearnRecord(c){ try{ const L = JSON.parse(localStorage.getItem('rigLearn') || '[]').filter(x => x.id !== c.id); const st = {}; LEARN_KEYS.forEach(k => { if(c[k] !== undefined) st[k] = c[k]; });
+    L.push({id: c.id, r: c.rating, st}); localStorage.setItem('rigLearn', JSON.stringify(L.slice(-200))); }catch(e){} }
+  function autoLearnBest(){ let L = []; try{ L = JSON.parse(localStorage.getItem('rigLearn') || '[]'); }catch(e){}
+    if(!L.some(x => x.r > 0)) return null; const out = {};
+    LEARN_KEYS.forEach(k => { const sc = new Map(); L.forEach(x => { if(x.st[k] === undefined) return; const key = JSON.stringify(x.st[k]); sc.set(key, (sc.get(key) || 0) + x.r); });
+      let best = null, bv = 0; sc.forEach((v, key) => { if(v > bv){ bv = v; best = key; } }); if(best !== null) out[k] = JSON.parse(best); });
+    return out; }
+  // 🎬 filmpje (9:16) van de show met geluid, om te delen
+  async function makeShareVideo(){
+    const songs = currentCartridge.cues.filter(c => c.lane === 'song').sort((a, b) => a.start - b.start);
+    if(!songs.length || !window.MediaRecorder){ toast('Geen liedje of je browser kan geen filmpje maken'); return; }
+    const sc = songs[0], an = analysisCache.get(sc.songId), buf = audioBuffers[sc.songId];
+    if(!buf){ toast('Laad eerst het liedje'); return; }
+    let t0 = sc.start; const dr = an && (an.sections || []).find((x, k) => k > 0 && x.type === 'drop');
+    if(dr) t0 = Math.max(sc.start, sc.start + dr.t0 - (sc.trimOffset || 0) - 6);
+    const LEN = Math.min(20, sc.start + sc.dur - t0), W = 720, H = 1280, N = 50;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    const ac = new AudioContext(), dst = ac.createMediaStreamDestination(), src = ac.createBufferSource(); src.buffer = buf; src.connect(dst); src.connect(ac.destination);
+    const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dst.stream.getAudioTracks()]);
+    const mime = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+    const rec = new MediaRecorder(stream, mime ? {mimeType: mime, videoBitsPerSecond: 5e6} : {}), parts = [];
+    rec.ondataavailable = e => { if(e.data.size) parts.push(e.data); };
+    const ov = document.createElement('div'); ov.className = 'rig-modal'; ov.innerHTML = '<div class="rig-card"><h3>🎬 Filmpje wordt gemaakt…</h3><p class="led-cap">Even laten spelen (' + Math.round(LEN) + ' s). Je hoort de muziek mee.</p></div>'; document.body.appendChild(ov);
+    const title = currentCartridge.title || 'RIG show', active = currentCartridge.cues.filter(isLedLane);
+    const start = ac.currentTime + 0.1; src.start(start, Math.max(0, t0 - sc.start + (sc.trimOffset || 0)), LEN); rec.start();
+    await new Promise(res => { const draw = () => { const t = t0 + (ac.currentTime - start); if(ac.currentTime - start >= LEN){ res(); return; }
+      const fr = ledFrame(active.filter(c => c.start <= t && c.start + c.dur > t), t, N);
+      g.fillStyle = '#05060A'; g.fillRect(0, 0, W, H);
+      const cx = W / 2, cy = H * 0.46, R = 260;
+      for(let j = 0; j < N; j++){ const a = -Math.PI / 2 + j / N * Math.PI * 2, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, r = fr[j * 3], gg = fr[j * 3 + 1], b = fr[j * 3 + 2];
+        const gr = g.createRadialGradient(x, y, 0, x, y, 70); gr.addColorStop(0, `rgba(${r},${gg},${b},.9)`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`); g.fillStyle = gr; g.fillRect(x - 70, y - 70, 140, 140);
+        g.fillStyle = `rgb(${r},${gg},${b})`; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); }
+      g.fillStyle = '#fff'; g.font = '700 46px system-ui'; g.textAlign = 'center'; g.fillText(title, cx, H * 0.84); g.font = '500 28px system-ui'; g.fillStyle = '#9aa'; g.fillText('lichtshow door RIG', cx, H * 0.88);
+      requestAnimationFrame(draw); }; draw(); });
+    rec.stop(); await new Promise(r => rec.onstop = r); ac.close(); ov.remove();
+    const blob = new Blob(parts, {type: mime || 'video/webm'}), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = (title.replace(/[^\w\- ]/g, '') || 'show') + (mime.includes('mp4') ? '.mp4' : '.webm'); a.click();
+    toast('🎬 Filmpje gedownload', 5000);
+  }
   // Instellingen kiezen vóór AUTO opnieuw maakt (zelfde keuzes als in het AUTO-venster)
   function askAutoSettings(base){
     return new Promise(resolve => {
@@ -7130,10 +7243,10 @@ button:focus-visible,
     });
   }
 
-  async function libBatchReauto(ids){
+  async function libBatchReauto(ids, preset){
     if(lib.busy) return;
     const first = ids.length ? await libGet(ids[0]) : null;
-    const sets = await askAutoSettings(first);
+    const sets = preset || await askAutoSettings(first);
     if(!sets) return;
     lib.busy = true; lib.cancel = false; let done = 0;
     try{
@@ -7201,7 +7314,7 @@ button:focus-visible,
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v70';
+  const EDITOR_VERSION = 'v71';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -9197,6 +9310,15 @@ button:focus-visible,
     // SNARE: 2 kometen vanuit het midden
     if(fS > 0.25 && sN > 0.6 && now - S.lastSnare > 140){ S.lastSnare = now; S.comets.push({p: (N - 1) / 2, v: 70, col: C(1)}, {p: (N - 1) / 2, v: -70, col: C(1)}); if(S.comets.length > 10) S.comets.splice(0, 2); }
     const out = new Float32Array(N * 3), add = (j, c, m) => { if(j < 0 || j >= N) return; out[j * 3] += c[0] * m; out[j * 3 + 1] += c[1] * m; out[j * 3 + 2] += c[2] * m; };
+    // RUSTIG LIEDJE (weinig kicks): een vloeiende, ademende golf die de melodie volgt, zodat het ook dan mooi meedoet
+    const mel = band(250, 2000); P.m = Math.max(mel, (P.m || 0.05) * 0.997); const mN = mel / (P.m + 1e-4);
+    S.calm = Math.max(0, Math.min(1, (S.calm || 0) + ((now - S.lastKick > 1200) ? 0.012 : -0.04)));
+    S.mS = (S.mS || 0) + (mN - (S.mS || 0)) * 0.12;
+    if(S.calm > 0.02){ const A = S.calm * (0.25 + 0.6 * S.mS * lvl);
+      for(let j = 0; j < N; j++){ const x = j / N, w = 0.5 + 0.5 * Math.sin(2 * Math.PI * (x * 1.5 + t * 0.12) + Math.sin(t * 0.5) * 2);
+        add(j, C(w > 0.5 ? 0 : 2), A * (0.35 + 0.65 * w)); }
+      if(fS > 0.12 && sN > 0.4 && Math.random() < 0.5) S.comets.push({p: Math.random() < 0.5 ? -2 : N + 2, v: Math.random() < 0.5 ? 25 : -25, col: C(1)});
+      if(mN > 0.6 && Math.random() < 0.25){ const j = Math.floor(Math.random() * N), c = C(1 + (S.beats % 2)); for(let q = -2; q <= 2; q++){ const jj = j + q; if(jj >= 0 && jj < N){ const m = 0.7 * (1 - Math.abs(q) / 3); S.fx[jj * 3] += c[0] * m; S.fx[jj * 3 + 1] += c[1] * m; S.fx[jj * 3 + 2] += c[2] * m; } } } }
     // basis: donker verloop (contrast!) dat langzaam beweegt, feller met de muziek
     for(let j = 0; j < N; j++){ const x = j / N; add(j, C(Math.floor(x * 3 + t * 0.2) % 3), 0.03 + 0.18 * lvl * lvl * (0.6 + 0.4 * Math.sin(2 * Math.PI * (x * 2 - t * 0.3)))); }
     // kick-flits: hele strip (of afwisselend links/rechts), snel uitdovend
@@ -9279,11 +9401,14 @@ button:focus-visible,
         <li>Klik hieronder op <b>Start</b>, kies dat tabblad en vink <b>"Tabbladaudio delen"</b> aan.</li></ol>
       <canvas id="liveCv" width="500" height="22" style="width:100%;height:22px;border-radius:8px;background:#000;display:block;margin:10px 0"></canvas>
       <label class="safe-toggle" style="display:block;margin:8px 0"><input type="checkbox" id="liveToRig" ${liveA.toRig ? 'checked' : ''} ${on ? 'disabled' : ''}> 🔊 Geluid uit de boxen van de RIG (je laptop is dan stil)</label>
+      <div style="display:flex;gap:8px;margin:8px 0"><input id="liveLink" placeholder="Plak hier een SoundCloud- / Spotify- / YouTube-link" style="flex:1;padding:8px;border-radius:8px;border:1px solid #333;background:#0c0e12;color:inherit"><button type="button" class="inspector-mini-btn" id="liveLinkGo">▶ Open + live</button></div>
       <button type="button" class="auto-big" id="liveGo">${on ? '■ Stop live' : '▶ Start live'}</button>
       <p class="led-cap">Flitsen op elke kick, kometen op de snare, fonkels op de hihats, een laadbalk tijdens de opbouw en een ontploffing bij de drop. Met de RIG-boxen aan loopt het geluid ±0,5 s achter, maar licht en geluid blijven samen. Er wordt niets bewaard.<br>Spotify-app op je computer in plaats van de website? Kies dan "Volledig scherm" en vink "Systeemaudio delen" aan.</p></div>`;
     document.body.appendChild(p);
     $('liveClose').onclick = () => p.remove(); p.addEventListener('click', e => { if(e.target === p) p.remove(); });
     $('liveGo').onclick = () => { if(liveA.timer) liveStop(); else liveStart(); };
+    $('liveLinkGo').onclick = () => { const u = ($('liveLink').value || '').trim(); if(!/^https?:\/\//.test(u)){ toast('Plak eerst een link'); return; }
+      window.open(u, '_blank'); toast('Kies straks het nieuwe tabblad en vink "Tabbladaudio delen" aan', 6000); setTimeout(() => { if(!liveA.timer) liveStart(); }, 1200); };
     $('liveToRig').onchange = e => { liveA.toRig = e.target.checked; };
     if($('liveRig')) $('liveRig').onclick = () => { rigOpen(); setTimeout(openLivePanel, 2500); };
   }
