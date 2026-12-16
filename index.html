@@ -2304,7 +2304,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       I('audio-silence','Stilte','volume',2,{lane:'volume', tag:'STILTE', props:{startVolume:0,endVolume:0}})
     ]},
     {id:'room', icon:'🎉', name:'In de kamer', items:[
-      I('room-slingers','Slingers vallen','roomfx',1.5,{lane:'room-fx', tip:'Het luikje aan het plafond gaat open: de slingers vallen (servo op GPIO 47)', props:{fx:'slingers'}})
+      I('room-slingers','Slingers vallen','roomfx',1.5,{lane:'room-fx', tip:'Het luikje aan het plafond gaat open: de slingers vallen (servo op GPIO 47)', props:{fx:'slingers'}}),
+      I('room-rook','Rookstoot','roomfx',3,{lane:'room-fx', tip:'De rookmachine geeft een stoot rook (een servo drukt op het knopje van de afstandsbediening)', props:{fx:'rook'}})
     ]},
     {id:'space', icon:'🔊', name:'3D-geluid', items:[
       I('sp-8d','8D: geluid draait rond','space',8,{lane:'space3d', tip:'Het geluid draait langzaam van links naar rechts en terug', props:{mode:'8d', period:4}}),
@@ -6050,6 +6051,11 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     if(o.slingers && !o.slingersDone){ let best = null, bv = -1;
       secs.forEach((x, k) => { if(x.type !== 'drop') return; let e = 0, n = 0; (an.loudB || []).forEach((v, i) => { const tb = (an.beats || [])[i]; if(tb >= x.t0 && tb < x.t1){ e += v; n++; } }); const sc2 = n ? e / n : 0; if(sc2 >= bv){ bv = sc2; best = x; } });
       if(best && inSong(abs(best.t0))){ cues.push({id: uid(), lane: 'room-fx', start: abs(best.t0), dur: 1.5, fx: 'slingers', auto: true}); o.slingersDone = true; } }
+    // 💨 rookstoten: op het begin van elke drop (en een opbouw-einde), minstens 45 s ertussen want de machine moet opwarmen
+    if(o.rook){ if(o.rookLast === undefined) o.rookLast = -1e9;
+      secs.forEach(x => { const at = abs(x.type === 'drop' ? x.t0 : x.t1 - 2);
+        if((x.type === 'drop' || (x.type === 'build' && x.t1 - x.t0 > 6)) && inSong(at) && at - o.rookLast >= 45){
+          cues.push({id: uid(), lane: 'room-fx', start: at, dur: x.type === 'drop' ? 3 : 2, fx: 'rook', auto: true}); o.rookLast = at; } }); }
     // 🔊 3D-geluid (als het aanstaat): schuiven in de opbouw, pingpong in de drop, rondraaien in rustige stukken
     if(o.space){ const sp = (st, d, mode, period) => { if(!inSong(st) || d < 0.5) return; const c = {id: uid(), lane: 'space3d', start: st, dur: Math.min(d, songEnd - st - 0.1), mode, period, auto: true}; cues.push(c); };
       secs.forEach((x, k) => { const a = abs(x.t0), b = abs(x.t1), L = b - a;
@@ -6123,7 +6129,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   // STANDAARD = HET ALLERGEKSTE: niets apart, geen veilig licht, alles op het hoogst. Je hoeft niets aan te raken.
   // (Slingers staan uit: die vallen echt uit het plafond en moet je telkens opnieuw vullen.)
   const AUTO_DEFAULTS = {autoStyle: 'party', autoWheel: '', autoDensity: 100, autoLevel: 2, autoColorMode: 'muziek', autoPulse: 3, autoSens: 2,
-    autoLayout: 'vol', autoLead: false, safeLight: false, autoWow: true, autoSpace: true, autoSlingers: false};
+    autoLayout: 'vol', autoLead: false, safeLight: false, autoWow: true, autoSpace: true, autoSlingers: false, autoRook: true};
   function fillAutoDefaults(c){ Object.entries(AUTO_DEFAULTS).forEach(([k, v]) => { if(c[k] === undefined) c[k] = v; }); return c; }
   async function runAuto(opts = {}){
     fillAutoDefaults(currentCartridge);
@@ -6175,7 +6181,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           lead: currentCartridge.autoLead !== false, pulse: PULSE_AMT > 0, wheel: wheel ? wheel.c : null,
           songHue: ((strSeed(sc.songId + ':' + seed) % 41) - 20) + (seed - 1) * 23});
         autoPolishSong(res.cues, an, sc, styleKey, dens, rnd);
-        autoExtras(res.cues, an, sc, rnd, Object.assign(extraOpts, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace, slingers: !!currentCartridge.autoSlingers}));
+        autoExtras(res.cues, an, sc, rnd, Object.assign(extraOpts, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace, slingers: !!currentCartridge.autoSlingers, rook: currentCartridge.autoRook !== false}));
         const nwT = nwSnap(res.cues);
         tameRunners(res.cues, an, sc, rnd);
         noWhite(res.cues.filter(isLedLane), () => 0.85, nwChanged(res.cues, nwT).filter(isLedLane));   // nog eens wit-controle, alleen waar lichtjes verlengd zijn
@@ -6384,7 +6390,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         <div class="auto-level"><span>Rustig ↔ Gek</span>
           <div style="display:flex;align-items:center;gap:10px;flex:1"><span>🌙</span><input type="range" id="autoDensity" min="0" max="100" step="5" value="${currentCartridge.autoDensity === undefined ? 50 : currentCartridge.autoDensity}" style="flex:1"><span>🔥</span></div></div>
         <div class="auto-level"><span>Extra</span>
-          <div class="seg" id="autoExtra"><button type="button" data-v="wow" class="${currentCartridge.autoWow ? 'sel' : ''}" title="Alleen de drops nog groter">💥 WOW-drops</button><button type="button" data-v="space" class="${currentCartridge.autoSpace ? 'sel' : ''}" title="AUTO zet ook 3D-geluid: links/rechts schuiven, pingpong, rondraaien">🔊 3D-geluid</button><button type="button" data-v="slingers" class="${currentCartridge.autoSlingers ? 'sel' : ''}" title="Slingers laten vallen op de grootste drop (1 keer per show)">🎉 Slingers</button><button type="button" data-v="surprise">🎁 Verras me</button><button type="button" data-v="learn" title="Neemt de instellingen die je het vaakst 👍 gaf">🧠 Zoals ik het mooi vind</button><button type="button" data-v="up" class="${currentCartridge.rating === 1 ? 'sel' : ''}">👍</button><button type="button" data-v="down" class="${currentCartridge.rating === -1 ? 'sel' : ''}">👎</button><button type="button" data-v="video" title="Filmpje (staand, 9:16) van je show om te delen">🎬 Filmpje voor Insta/TikTok</button></div></div>
+          <div class="seg" id="autoExtra"><button type="button" data-v="wow" class="${currentCartridge.autoWow ? 'sel' : ''}" title="Alleen de drops nog groter">💥 WOW-drops</button><button type="button" data-v="space" class="${currentCartridge.autoSpace ? 'sel' : ''}" title="AUTO zet ook 3D-geluid: links/rechts schuiven, pingpong, rondraaien">🔊 3D-geluid</button><button type="button" data-v="slingers" class="${currentCartridge.autoSlingers ? 'sel' : ''}" title="Slingers laten vallen op de grootste drop (1 keer per show)">🎉 Slingers</button><button type="button" data-v="rook" class="${currentCartridge.autoRook !== false ? 'sel' : ''}" title="Rookstoot op de drops (als je de rookmachine aangesloten hebt)">💨 Rook</button><button type="button" data-v="surprise">🎁 Verras me</button><button type="button" data-v="learn" title="Neemt de instellingen die je het vaakst 👍 gaf">🧠 Zoals ik het mooi vind</button><button type="button" data-v="up" class="${currentCartridge.rating === 1 ? 'sel' : ''}">👍</button><button type="button" data-v="down" class="${currentCartridge.rating === -1 ? 'sel' : ''}">👎</button><button type="button" data-v="video" title="Filmpje (staand, 9:16) van je show om te delen">🎬 Filmpje voor Insta/TikTok</button></div></div>
         <div class="auto-level"><span>Versies</span>
           <div class="seg" id="autoVersions"><button type="button" data-v="prev">↩ Vorige versie</button><button type="button" data-v="next">🎲 Nieuwe versie</button><button type="button" data-v="fav">⭐ Bewaar deze</button>${(currentCartridge.autoFavs || []).map((f, i) => `<button type="button" data-v="f${i}" title="Terug naar deze versie">⭐ ${f.name}</button>`).join('')}</div></div>
         <div class="auto-level"><span>Hoe druk?</span>
@@ -6464,6 +6470,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       const bt = e.target.closest('button'); if(!bt) return; const v = bt.dataset.v;
       if(v === 'wow'){ currentCartridge.autoWow = !currentCartridge.autoWow; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoWow ? '💥 Drops zijn nu nog groter' : 'WOW-drops uit'); return; }
       if(v === 'space'){ currentCartridge.autoSpace = !currentCartridge.autoSpace; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoSpace ? '🔊 AUTO gebruikt nu 3D-geluid (links/rechts)' : '3D-geluid uit'); return; }
+      if(v === 'rook'){ currentCartridge.autoRook = currentCartridge.autoRook === false; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoRook ? '💨 Rook op de drops' : 'Rook uit'); return; }
       if(v === 'slingers'){ currentCartridge.autoSlingers = !currentCartridge.autoSlingers; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoSlingers ? '🎉 De slingers vallen op de grootste drop' : 'Slingers uit'); return; }
       if(v === 'surprise'){ const pick = a => a[Math.floor(Math.random() * a.length)];
         Object.assign(currentCartridge, {autoStyle: pick(Object.keys(AUTO_STYLES)), autoWheel: pick([''].concat(Object.keys(AUTO_PALETTES))), autoDensity: 35 + Math.round(Math.random() * 13) * 5,
@@ -6958,7 +6965,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       }else if(fam === 'volume'){
         lines.push(['V', ms(c.start), ms(c.dur), Math.round(c.startVolume ?? 0), Math.round(c.endVolume ?? 100)].join(','));
       }else if(fam === 'roomfx'){
-        lines.push(['X', ms(c.start), 1500, 1, 0].join(','));
+        if(c.fx === 'rook') lines.push(['X', ms(c.start), ms(Math.max(0.5, Math.min(8, c.dur || 3))), 2, 0].join(','));
+        else lines.push(['X', ms(c.start), 1500, 1, 0].join(','));
       }else if(fam === 'space'){
         lines.push(['R', ms(c.start), ms(c.dur), SPACE_IDX[c.mode] || 1, ms(c.period || 4)].join(','));
       }else if(fam === 'ledstrip'){
@@ -7462,7 +7470,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     return new Promise(resolve => {
       const b = fillAutoDefaults(Object.assign({}, base || {})), st = {keep: !single, autoStyle: b.autoStyle, autoWheel: b.autoWheel, autoDensity: b.autoDensity,
         autoLevel: b.autoLevel, autoColorMode: b.autoColorMode, autoPulse: b.autoPulse, autoSens: b.autoSens, autoLayout: b.autoLayout, autoLead: !!b.autoLead, safeLight: !!b.safeLight,
-        autoWow: !!b.autoWow, autoSpace: !!b.autoSpace, autoSlingers: !!b.autoSlingers};
+        autoWow: !!b.autoWow, autoSpace: !!b.autoSpace, autoSlingers: !!b.autoSlingers, autoRook: b.autoRook !== false};
       const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(o => `<button type="button" data-v="${o[0]}" class="${String(st[key]) === String(o[0]) ? 'sel' : ''}">${o[1]}</button>`).join('')}</div>`;
       const m = document.createElement('div'); m.className = 'rig-modal'; m.id = 'reautoDlg';
       m.innerHTML = `<div class="rig-card auto-card"><div class="rig-card-head"><div><div class="rig-kicker">AUTO</div><h3>${ui.title || 'Opnieuw maken: kies je instellingen'}</h3></div><span class="close-x" data-x>✕</span></div>
@@ -7480,7 +7488,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSafe" ${st.safeLight ? 'checked' : ''}> 🛡 Veilig licht</label></div>
         <div class="auto-level"><span>Extra</span><label class="safe-toggle"><input type="checkbox" id="raWow" ${st.autoWow ? 'checked' : ''}> 💥 WOW-drops</label>
           <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSpace" ${st.autoSpace ? 'checked' : ''}> 🔊 3D-geluid</label>
-          <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSling" ${st.autoSlingers ? 'checked' : ''}> 🎉 Slingers</label></div>
+          <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSling" ${st.autoSlingers ? 'checked' : ''}> 🎉 Slingers</label><label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raRook" ${st.autoRook !== false ? 'checked' : ''}> 💨 Rook</label></div>
         <div class="led-cap" style="margin-top:6px">Alles staat al op het spectaculairst. Je kan gewoon op de knop drukken.</div>
         </div>
         <div class="auto-actions"><button type="button" class="inspector-mini-btn" data-x>Annuleren</button><button type="button" class="auto-big on" id="raGo">${ui.go || '⚡ Opnieuw maken'}</button></div></div>`;
@@ -7492,7 +7500,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       m.querySelectorAll('.seg[data-key]').forEach(g => g.addEventListener('click', e => { const bt = e.target.closest('button'); if(!bt) return;
         g.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === bt)); const k = g.dataset.key, v = bt.dataset.v;
         st[k] = (k === 'autoLevel' || k === 'autoPulse' || k === 'autoSens') ? +v : v; }));
-      m.querySelector('#raGo').addEventListener('click', () => { st.autoDensity = +m.querySelector('#raDens').value; st.autoLead = m.querySelector('#raLead').checked; st.safeLight = m.querySelector('#raSafe').checked; st.autoWow = m.querySelector('#raWow').checked; st.autoSpace = m.querySelector('#raSpace').checked; st.autoSlingers = m.querySelector('#raSling').checked; done(st); });
+      m.querySelector('#raGo').addEventListener('click', () => { st.autoDensity = +m.querySelector('#raDens').value; st.autoLead = m.querySelector('#raLead').checked; st.safeLight = m.querySelector('#raSafe').checked; st.autoWow = m.querySelector('#raWow').checked; st.autoSpace = m.querySelector('#raSpace').checked; st.autoSlingers = m.querySelector('#raSling').checked; st.autoRook = m.querySelector('#raRook').checked; done(st); });
     });
   }
 
@@ -7582,7 +7590,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v81';
+  const EDITOR_VERSION = 'v82';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -7737,7 +7745,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     const old = await libGet('wekker-show');
     const cart = blankCartridge(); cart.id = 'wekker-show'; cart.title = 'Wekker'; cart.artist = '⏰'; cart.folder = 'Wekker';
     if(old) ['autoLevel', 'autoSens', 'autoColorMode', 'autoPulse', 'safeLight'].forEach(k => { if(old[k] !== undefined) cart[k] = old[k]; });
-    Object.assign(cart, {autoStyle: 'chill', autoLevel: 0, autoDensity: 20, autoPulse: 1, autoWow: false, autoSpace: false, autoSlingers: false, autoLead: false});   // wekker: rustig, niet het gekste
+    Object.assign(cart, {autoStyle: 'chill', autoLevel: 0, autoDensity: 20, autoPulse: 1, autoWow: false, autoSpace: false, autoSlingers: false, autoRook: false, autoLead: false});   // wekker: rustig, niet het gekste
     libResetEditorTo(cart);
     await addSongFromFile(file);
     const sc = currentCartridge.cues.find(c => c.lane === 'song');
@@ -8293,7 +8301,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     if(fam==='smoke') return t('smokeFog').toUpperCase();
     if(fam==='laser') return t('lasers').toUpperCase();
     if(fam==='speaker') return (cue.tag || 'SPK') + ' ' + (cue.speakers||[]).join(',');
-    if(fam==='roomfx') return '🎉 Slingers';
+    if(fam==='roomfx') return cue.fx === 'rook' ? '💨 Rook' : '🎉 Slingers';
     if(fam==='space') return '🔊 ' + ((SPACE_MODES.find(m => m[0] === cue.mode) || SPACE_MODES[0])[1]);
     if(fam==='ledstrip') return ledLabel(cue);
     if(fam==='volume') return cue.tag || ('VOL ' + Math.round(cue.startVolume||0) + '% > ' + Math.round(cue.endVolume ?? 100) + '%');
@@ -8690,6 +8698,14 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       `;
       $('cueStartVol').addEventListener('input', e=>{ cue.startVolume=Math.max(0,Math.min(100,parseFloat(e.target.value)||0)); refreshCueEl(cue); setFxForTime(currentTimeNow()); });
       $('cueEndVol').addEventListener('input', e=>{ cue.endVolume=Math.max(0,Math.min(100,parseFloat(e.target.value)||0)); refreshCueEl(cue); setFxForTime(currentTimeNow()); });
+    } else if(fam === 'roomfx' && cue.fx === 'rook'){
+      cue.dur = Math.max(0.5, Math.min(8, cue.dur || 3));
+      inspBody.innerHTML = `
+        <div class="inspector-row"><label>Wat</label><div>💨 Rookstoot</div></div>
+        <div class="inspector-row"><label>Moment (s)</label><input type="number" id="cueStart" step="0.1" value="${cue.start.toFixed(1)}"></div>
+        <div class="inspector-row"><label>Hoe lang (s)</label><input type="number" id="cueDur" step="0.5" min="0.5" max="8" value="${cue.dur.toFixed(1)}"></div>
+        <div class="led-cap">Zo lang houdt de servo het knopje van de rookmachine ingedrukt (max 8 s). Na een stoot moet de machine even opwarmen, dus zet ze niet te dicht na elkaar (AUTO houdt minstens 45 s tussen).</div>`;
+      $('cueDur').addEventListener('change', e => { cue.dur = Math.max(0.5, Math.min(8, parseFloat(e.target.value) || 3)); e.target.value = cue.dur; refreshCueEl(cue); });
     } else if(fam === 'roomfx'){
       cue.fx = 'slingers'; cue.dur = 1.5;
       inspBody.innerHTML = `
@@ -9180,6 +9196,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     const hit = currentCartridge.cues.find(c => familyOf(c.lane) === 'roomfx' && c.start > lastFxT && c.start <= t);
     lastFxT = t;
     if(!hit) return;
+    if(hit.fx === 'rook'){ rookPreview(hit); return; }
     const st = $('stagePreview'); if(!st) return;
     const box = document.createElement('div'); box.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5';
     const cols = ['#FF2D7A', '#FFD000', '#00C9E0', '#7B4DFF', '#00D68F', '#FF8A00'];
@@ -9188,6 +9205,15 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       box.appendChild(p); requestAnimationFrame(() => requestAnimationFrame(() => { p.style.top = '110%'; p.style.transform = `rotate(${Math.random() * 360}deg)`; })); }
     if(getComputedStyle(st).position === 'static') st.style.position = 'relative';
     st.appendChild(box); setTimeout(() => box.remove(), 3500); toast('🎉 Slingers vallen!', 1500);
+  }
+  function rookPreview(hit){
+    const st = $('stagePreview'); if(!st) return;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:5;background:radial-gradient(ellipse at 50% 100%,rgba(220,225,235,.55),rgba(220,225,235,.15) 60%,transparent 80%);opacity:0;transition:opacity .8s';
+    if(getComputedStyle(st).position === 'static') st.style.position = 'relative';
+    st.appendChild(box); requestAnimationFrame(() => box.style.opacity = '1');
+    setTimeout(() => { box.style.transition = 'opacity 2.5s'; box.style.opacity = '0'; }, (hit.dur || 3) * 1000 + 400);
+    setTimeout(() => box.remove(), (hit.dur || 3) * 1000 + 3200); toast('💨 Rook!', 1500);
   }
   function setFxForTime(t){
     roomFxPreview(t);
