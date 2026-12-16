@@ -5464,14 +5464,6 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         if(sec.type === 'drop') ov(sec.t0 + 2 * bl, Math.min(8 * bl, sec.t1 - sec.t0 - 2 * bl), {pattern:'paint', anim:'hue', pix: pixGrad([C[0], C[2], C[0]]), speed: 40, bright: 30, fadeIn: bl, fadeOut: 2 * bl});
         // 7. break: langzaam twinkelende sterretjes
         if(sec.type === 'break' || sec.type === 'calm') ov(sec.t0, sec.t1 - sec.t0, {pattern:'paint', anim:'twinkle', pix: pixDots(mixHex(C[0], '#FFFFFF', 0.5), C[2], k + 11), speed: 20, bright: 35, fadeIn: 2 * bl, fadeOut: 2 * bl});
-        // 8. call & response in een couplet: om de 2 maten licht links, dan rechts
-        if(false && sec.type === 'mid' && sec.bar1 - sec.bar0 >= 4){   // uit: licht alleen links/rechts
-          for(let bar = sec.bar0; bar < sec.bar1; bar += 2){
-            const s = barT(bar), right = ((bar - sec.bar0) >> 1) % 2 === 1;
-            if(s >= sec.t1) break;
-            ov(s, Math.min(2 * 4 * bl, sec.t1 - s), {pattern:'gradient', stops: right ? G([BLACK, C[2]]) : G([C[2], BLACK]), bright: 25, zoneFrom: right ? 70 : 0, zoneTo: right ? 100 : 30, fadeIn: bl, fadeOut: bl});
-          }
-        }
       });
       // 9. stilte in het liedje: vlak ervoor een felle klap, dan echt donker
       if(an.audible) for(let q = 2; q < an.audible.length - 2; q++){
@@ -5479,28 +5471,6 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       }
       // 10. intro-zonsopgang: voor de eerste tel groeit een zachte gloed
       if(bts.length && bts[0] > 1.5){ const C = coloursFor(an.sections[0], 0.3, 0, 0); ov(0.2, bts[0], {pattern:'paint', anim:'breathe', pix: pixRadial(C[0], PAINT_OFF), speed: 15, bright: 40, fadeIn: bts[0] * 0.8}); }
-    }
-
-    /* ---- Herkenbare stukjes: als er een riff/melodietje bijkomt, krijgt het zijn EIGEN licht. Bij binnenkomst een opvallend moment,
-            en dan op elke noot van dat stukje een vonk aan de zijkanten in een vast patroon. Komt hetzelfde stukje later terug,
-            dan komt ook hetzelfde licht terug (herkenbaar), maar het reageert echt op wat je hoort. ---- */
-    if(false && byMusic && L > 0 && an.hooks){   // uit: losse lichtjes per instrument lieten de rest van de strip zwart
-      const POS = [[[4, 14], [86, 96]], [[2, 12], [30, 40], [60, 70], [88, 98]], [[86, 96], [62, 72], [28, 38], [4, 14]], [[44, 56], [4, 14], [86, 96]]];
-      an.hooks.forEach(hk => {
-        // INSTRUMENTEN op hun eigen plek: hoge klanken (synth) rechts, middenklanken (gitaar/piano) links, de stem blijft in het midden
-        const hi = Number(hk.prof[1]) > Number(hk.prof[0]);
-        const hc = mixHex(wheelAt(hk.t0, 5), '#FFFFFF', 0.25), pos = hi ? [[72, 82], [88, 98], [64, 74]] : [[2, 12], [18, 28], [30, 40]];
-        // binnenkomst: kort "wauw"-moment
-        add(93, 'led-fx', hk.t0 - HIT_LEAD, Math.min(2 * an.beatLen, hk.t1 - hk.t0), {pattern:'paint', anim: hk.id % 2 ? 'wipeinout' : 'center',
-          pix: pixRadial(hc, darken(hc, 0.6)), bright: 90, fadeOut: an.beatLen});
-        let last = -1, k = 0;
-        hk.notes.forEach(t => {
-          if(t - last < 0.11) return; last = t;
-          const z = pos[k++ % pos.length], len = Math.min(0.35, an.beatLen * 0.6);
-          add(70, 'led-x', t - HIT_LEAD, len, {pattern:'gradient', stops: G([darken(hc, 0.5), hc, darken(hc, 0.5)]), bright: 85,
-            zoneFrom: z[0], zoneTo: z[1], fadeIn: 0.005, fadeOut: len * 0.9, _hook: true});
-        });
-      });
     }
 
     /* ---- Zoals een echt concert: de lichten gaan aan bij het begin en er is een slotakkoord op het einde ---- */
@@ -6013,11 +5983,6 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         if(!sec || sec.type === 'calm' || sec.type === 'break') continue;
         if(an.hiB[i] > 0.8 && (an.loudB ? an.loudB[i] > 0.45 : true) && ldAt(t) < 0.3){ cnt++;
           add('led-x', abs(t), bl * 2, {pattern: 'paint', anim: 'move', pix: pixTwinComet(sig[i % 2], 6), speed: 120, bright: 75, reverse: (i / 2) % 2 === 1, fadeOut: bl * 0.4}); } } }
-    // 8. piano / rustige stukken: zachte druppels licht op willekeurige plekken
-    if(false) secs.forEach(x => { if(x.type !== 'calm' && x.type !== 'break') return;   // uit: losse druppels op één plek
-      (an.beats || []).forEach((t, i) => { if(t < x.t0 || t >= x.t1 || rnd() < 0.45) return;
-        const z = Math.floor(rnd() * 92), c = SIGS[(i + 2) % SIGS.length][i % 2];
-        add('led-x', abs(t), bl * 2.5, {pattern: 'solid', stops: [{p: 0, c}], bright: 40 + Math.round(rnd() * 20), zoneFrom: z, zoneTo: z + 6 + Math.floor(rnd() * 4), fadeIn: 0.05, fadeOut: bl * 2}); }); });
     // 9. filmische intro: de eerste 5 seconden komt het licht langzaam op
     const I = Math.min(5, sc.dur * 0.1);
     cues.forEach(c => { if(!isLedLane(c) || c.start >= sc.start + I) return; const k = Math.max(0, c.start - sc.start) / I; c.bright = Math.max(4, Math.round((c.bright || 100) * (0.15 + 0.85 * k))); });
@@ -6071,7 +6036,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     // 🔊 3D-geluid (als het aanstaat): schuiven in de opbouw, pingpong in de drop, rondraaien in rustige stukken
     if(o.space){ const sp = (st, d, mode, period) => { if(!inSong(st) || d < 0.5) return; const c = {id: uid(), lane: 'space3d', start: st, dur: Math.min(d, songEnd - st - 0.1), mode, period, auto: true}; cues.push(c); };
       secs.forEach((x, k) => { const a = abs(x.t0), b = abs(x.t1), L = b - a;
-        if(x.type === 'drop') sp(a, Math.min(L, bl4 * 4), 'ping', bl * 2);
+        if(x.type === 'drop') sp(a, Math.min(L, bl4 * 4), 'ping', bl4);   // per maat naar de andere kant glijden (niet om de 2 tellen springen)
         else if(x.type === 'calm' || x.type === 'break'){ if(L > bl4 * 4) sp(a + bl4, Math.min(L - bl4 * 2, bl4 * 8), '8d', bl4 * 2); }
         const nx = secs[k + 1]; if(nx && nx.type === 'drop' && L > bl4 * 2) sp(b - bl4 * 2, bl4 * 2, k % 2 ? 'rl' : 'lr', 4); });
       const outro = songEnd - Math.min(8, sc.dur * 0.08); sp(outro, songEnd - outro - 0.2, 'echo', Math.min(0.5, bl / 2)); }
@@ -6105,7 +6070,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           cols.slice(0, 8).forEach(q => { const v = rgbToHsv(...hexToRgb(q)); if(v[1] < 0.3) return; x += Math.cos(v[0] * 2 * Math.PI) * w; y += Math.sin(v[0] * 2 * Math.PI) * w; }); });
         return (x || y) ? (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1 : rgbToHsv(...hexToRgb(sig[0]))[0]; };
       const pairAt = (a, b, k) => { const h = baseHue(a, b), d = k % 2 ? -0.08 : 0.08; return [hx(h), hx(h + d)]; };
-      const show = (lane, st, d, anim, cols, br, sp) => { const c = add(lane, st, d, {pattern: 'paint', anim, pix: pixHue(cols), speed: sp, bright: br, fadeIn: 0.08, fadeOut: Math.min(0.4, d * 0.15)}); if(c) c.showcase = true; return c; };
+      const show = (lane, st, d, anim, cols, br, sp) => { const c = add(lane, st, d, {pattern: 'paint', anim, pix: pixHue(cols), speed: sp, bright: br, fadeIn: 0.08, fadeOut: Math.min(0.4, d * 0.15)}); if(c){ c.showcase = true; c._scH = cols.slice(0, 2).map(q => rgbToHsv(...hexToRgb(q))[0]); } return c; };
       secs.forEach((x, k) => { const a = abs(x.t0), b = abs(x.t1), L = b - a; if(L < bl4) return;
         const P = pairAt(a, b, pi++);
         if(x.type === 'build'){ const d = Math.min(L, bl4 * 4); show('led-fx', b - d, d, 'build', [P[0], P[1], P[0]], 90, 50); return; }   // laatste 4 maten voor de drop   // opbouw: steeds sneller flitsen
@@ -6118,10 +6083,15 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           show('led-x', t, Math.min(len, b - t), an2, [Q[0], Q[1], Q[0], Q[1]], x.type === 'mid' ? 85 : 95, x.type === 'drop' ? 55 : 45); }
       });
       // tijdens een groot moment: de andere achtergrondlagen zwak, zodat je de animatie echt ziet (beat-flitsen blijven erboven)
-      const wins = cues.filter(c => c.showcase && c.anim !== 'lightning').map(c => [c.start, c.start + c.dur]);
+      const wins = cues.filter(c => c.showcase && c.anim !== 'lightning').map(c => [c.start, c.start + c.dur, c._scH]);
+      // zelfde kleurfamilie als de animatie: zo kan optellen nooit wit geven, en het past bij elkaar
+      const toHue = (hex, h) => { const v = rgbToHsv(...hexToRgb(hex)); if(v[2] < 0.02) return hex; const c = hsvToRgb(h, Math.max(0.85, v[1]), v[2]); return rgbToHex(c[0], c[1], c[2]); };
       cues.forEach(c => { if(!isLedLane(c) || c.showcase) return;
-        if(!wins.some(([w0, w1]) => c.start < w1 && c.start + c.dur > w0)) return;
-        if(!COVER_LANES.has(c.lane)){ c.bright = Math.max(10, Math.round((c.bright || 100) * 0.5)); return; }   // half zo fel, nooit zwart
+        const w = wins.find(([w0, w1]) => c.start < w1 && c.start + c.dur > w0); if(!w) return;
+        if(!COVER_LANES.has(c.lane)){ const H = w[2] || [0, 0.08];
+          if(c.pix) c.pix = c.pix.map((q, j) => q && q.toUpperCase() !== PAINT_OFF ? toHue(q, H[(j >> 3) % 2]) : q);
+          if(c.stops) c.stops = c.stops.map((q, j) => Object.assign({}, q, {c: toHue(q.c, H[j % 2])}));
+          c.bright = Math.max(10, Math.round((c.bright || 100) * 0.5)); return; }   // half zo fel, nooit zwart   // half zo fel, nooit zwart
         // beat-flits tijdens een groot moment: een felle puls in het midden (de rest van het plafond blijft voor de animatie)
         if(c.pattern === 'paint'){ const col = (c.pix || [])[Math.floor((c.pix || []).length / 2)] || sig[0]; c.pattern = 'solid'; c.stops = [{p: 0, c: col}]; delete c.anim; delete c.pix; }
         c.zoneFrom = 36; c.zoneTo = 64; c.bright = Math.max(c.bright || 0, 95); c.dur = Math.min(c.dur, Math.max(0.08, bl * 0.3)); c.fadeIn = 0; c.fadeOut = 0.03; }); }
@@ -7633,7 +7603,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v85';
+  const EDITOR_VERSION = 'v86';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -9297,42 +9267,49 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
 
   // ===== 🔊 3D-GELUID (zelfde rekenwerk als op de RIG) =====
   let SG = null;
+  // Het stereobeeld blijft heel (links blijft links, rechts blijft rechts) en schuift als geheel naar een kant:
+  // in het midden klinkt het liedje gewoon zoals het is, aan een kant wordt de andere speaker zachter en schuift zijn
+  // geluid mee naar deze kant. Geen alles-mono meer, geen harde sprongen.
   function buildSpaceGraph(from, to){
     const ac = audioCtx, n = () => ac.createGain(), sp = ac.createChannelSplitter(2), mg = ac.createChannelMerger(2), mono = n();
     from.connect(sp); const hL = n(), hR = n(); hL.gain.value = 0.5; hR.gain.value = 0.5; sp.connect(hL, 0); sp.connect(hR, 1); hL.connect(mono); hR.connect(mono);
-    const g = {nL: n(), nR: n(), pL: n(), pR: n(), sL: n(), sR: n(), eL: n(), eR: n()};
-    sp.connect(g.nL, 0); sp.connect(g.nR, 1);
-    mono.connect(g.pL); mono.connect(g.pR);
+    const g = {LL: n(), RL: n(), RR: n(), LR: n(), sL: n(), sR: n(), eR: n()};
+    sp.connect(g.LL, 0); sp.connect(g.LR, 0); sp.connect(g.RR, 1); sp.connect(g.RL, 1);
     const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
     mono.connect(lp).connect(g.sL); mono.connect(hp).connect(g.sR);
-    const dl = ac.createDelay(1); mono.connect(g.eL); mono.connect(dl).connect(g.eR);
-    [['nL', 0], ['pL', 0], ['sL', 0], ['eL', 0], ['nR', 1], ['pR', 1], ['sR', 1], ['eR', 1]].forEach(([k, ch]) => g[k].connect(mg, 0, ch));
-    Object.values(g).forEach(x => x.gain.value = 0); g.nL.gain.value = 1; g.nR.gain.value = 1;
+    const dl = ac.createDelay(1); mono.connect(dl).connect(g.eR);
+    [['LL', 0], ['RL', 0], ['sL', 0], ['RR', 1], ['LR', 1], ['sR', 1], ['eR', 1]].forEach(([k, ch]) => g[k].connect(mg, 0, ch));
+    Object.values(g).forEach(x => x.gain.value = 0); g.LL.gain.value = 1; g.RR.gain.value = 1;
     mg.connect(to); SG = {g, dl};
   }
+  const smooth01 = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   function spaceGains(cue, t){            // -> {w, mode, pan(0=links..1=rechts), period}
     if(!cue) return null;
-    const e = t - cue.start, d = cue.dur, per = Math.max(0.05, cue.period || 4), w = Math.max(0, Math.min(1, Math.min(e, d - e) / 0.15));
+    const e = t - cue.start, d = cue.dur, per = Math.max(0.05, cue.period || 4), w = smooth01(Math.min(e, d - e) / 0.6);   // zacht in en uit
     let pan = 0.5;
     switch(cue.mode){
-      case '8d': pan = 0.5 + 0.5 * Math.sin(2 * Math.PI * e / per); break;
-      case 'lr': pan = Math.max(0, Math.min(1, e / d)); break;
-      case 'rl': pan = 1 - Math.max(0, Math.min(1, e / d)); break;
-      case 'ping': { const k = Math.floor(e / per), f = e - k * per, side = k % 2, x = Math.min(1, f / 0.03); pan = side ? x : 1 - x; if(k === 0) pan = 0; break; }
-      case 'left': pan = 0; break;
-      case 'right': pan = 1; break;
+      case '8d': pan = 0.5 + 0.4 * Math.sin(2 * Math.PI * e / per); break;
+      case 'lr': pan = 0.1 + 0.8 * smooth01(e / d); break;
+      case 'rl': pan = 0.9 - 0.8 * smooth01(e / d); break;
+      case 'ping': { const k = Math.floor(e / per), f = e - k * per, x = smooth01(f / Math.min(0.15, per * 0.4)), to = k % 2 ? 0.8 : 0.2, from = k === 0 ? 0.5 : (k % 2 ? 0.2 : 0.8); pan = from + (to - from) * x; break; }   // glijdt in 0,15 s naar de andere kant
+      case 'left': pan = 0.12; break;
+      case 'right': pan = 0.88; break;
     }
     return {w, mode: cue.mode, pan, per};
   }
+  // pan 0..1 -> hoeveel van links/rechts naar welke speaker (zelfde formule als de RIG)
+  function panMatrix(pan, w){
+    const x = Math.max(-1, Math.min(1, (2 * pan - 1))) * w;
+    return x <= 0 ? {LL: 1, RL: -x * 0.7, RR: 1 + x, LR: 0} : {LL: 1 - x, RL: 0, RR: 1, LR: x * 0.7};
+  }
   function applySpaceForTime(t){
     if(!SG) return; const q = spaceGains(activeCue('space', t), t), g = SG.g, set = (k, v) => setAudioParam(g[k].gain, v);
-    const w = q ? q.w : 0, K = 1.15;
-    ['pL', 'pR', 'sL', 'sR', 'eL', 'eR'].forEach(k => set(k, 0));
-    set('nL', 1 - w); set('nR', 1 - w);
-    if(!q || w <= 0) return;
-    if(q.mode === 'split'){ set('sL', w); set('sR', w); }
-    else if(q.mode === 'echo'){ set('eL', w); set('eR', w * 0.85); setAudioParam(SG.dl.delayTime, Math.min(0.6, q.per)); }
-    else { set('pL', w * K * Math.cos(q.pan * Math.PI / 2)); set('pR', w * K * Math.sin(q.pan * Math.PI / 2)); }
+    const w = q ? q.w : 0;
+    ['sL', 'sR', 'eR'].forEach(k => set(k, 0));
+    if(!q || w <= 0){ set('LL', 1); set('RR', 1); set('RL', 0); set('LR', 0); return; }
+    if(q.mode === 'split'){ set('LL', 1 - w); set('RR', 1 - w); set('RL', 0); set('LR', 0); set('sL', w); set('sR', w); return; }
+    if(q.mode === 'echo'){ set('LL', 1); set('RR', 1); set('RL', 0); set('LR', 0); set('eR', w * 0.4); setAudioParam(SG.dl.delayTime, Math.min(0.6, q.per)); return; }
+    const M = panMatrix(q.pan, w); set('LL', M.LL); set('RL', M.RL); set('RR', M.RR); set('LR', M.LR);
   }
   function applyVolumeForTime(t){
     const value = volumeForTime(t);
