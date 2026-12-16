@@ -3496,9 +3496,19 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     }
   }
 
+  // VOORRANG: flitsen (💡 Beats) en effecten (💡 FX) mengen niet door wat eronder loopt:
+  // waar zij branden gaat de laag eronder uit en komt de flits in de plaats. Overal elders loopt alles gewoon door.
+  // (De RIG doet exact hetzelfde: zie renderLeds in rig_player.ino.)
+  const COVER_LANES = new Set(['led-hits', 'led-fx']);
   function ledFrame(cues, t, N){
-    const buf = new Float32Array(N * 3);
-    cues.forEach(c => { normalizeLed(c); ledRenderCue(c, t - c.start, N, buf); });
+    const buf = new Float32Array(N * 3), tops = [];
+    cues.forEach(c => { normalizeLed(c); if(COVER_LANES.has(c.lane)) tops.push(c); else ledRenderCue(c, t - c.start, N, buf); });
+    if(tops.length){
+      const tmp = new Float32Array(N * 3);
+      tops.forEach(c => { tmp.fill(0); ledRenderCue(c, t - c.start, N, tmp);
+        for(let j = 0; j < N; j++){ const i = j * 3, v = Math.max(tmp[i], tmp[i + 1], tmp[i + 2]); if(v <= 0) continue;
+          const bv = Math.max(buf[i], buf[i + 1], buf[i + 2]), a = Math.min(1, v / Math.max(25, 0.5 * bv)); buf[i] = buf[i] * (1 - a) + tmp[i]; buf[i + 1] = buf[i + 1] * (1 - a) + tmp[i + 1]; buf[i + 2] = buf[i + 2] * (1 - a) + tmp[i + 2]; } });
+    }
     return buf;
   }
 
@@ -6023,6 +6033,28 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         const nx = secs[k + 1]; if(nx && nx.type === 'drop' && L > bl4 * 2) sp(b - bl4 * 2, bl4 * 2, k % 2 ? 'rl' : 'lr', 4); });
       const outro = songEnd - Math.min(8, sc.dur * 0.08); sp(outro, songEnd - outro - 0.2, 'echo', Math.min(0.5, bl / 2)); }
   }
+  // LOPENDE LICHTJES: rustiger tempo (soms nog trager) en altijd hun ronde afmaken in plaats van halverwege te stoppen
+  const RUNNERS = new Set(['bounce', 'move', 'chase', 'scanner', 'dualscan', 'comet', 'meteor', 'sparkrun', 'comets3', 'pingpong', 'split', 'drip', 'zigzag', 'rain', 'glide', 'orbit', 'wipeinout']);
+  function tameRunners(cues, an, sc, rnd){
+    const tr = sc.trimOffset || 0, songEnd = sc.start + sc.dur, secs = an.sections || [], N = 50;
+    const secAt = t => secs.find(x => t >= sc.start + x.t0 - tr && t < sc.start + x.t1 - tr);
+    const kindOf = c => c.anim && c.anim !== 'none' ? c.anim : c.pattern;
+    const passOf = (k, v) => k === 'move' ? (N + 10) / (1 + 29 * v) : (k === 'scanner' || k === 'dualscan' || k === 'pingpong' || k === 'bounce') ? 2 / (0.05 + 1.95 * v) : 1 / (0.05 + 1.95 * v);
+    const run = cues.filter(c => isLedLane(c) && RUNNERS.has(kindOf(c))).sort((a, b) => a.start - b.start);
+    const busyUntil = {}, drop = new Set();
+    run.forEach(c => {
+      if(c.start < (busyUntil[c.lane] || 0) - 0.02){ drop.add(c); return; }      // er loopt nog een lichtje op deze laag: dat mag eerst afmaken
+      const k = kindOf(c), ty = (secAt(c.start) || {}).type, cap = ty === 'drop' ? 65 : ty === 'high' ? 55 : (ty === 'calm' || ty === 'break') ? 30 : 45;
+      let sp = Math.min(c.speed || 50, cap); if(rnd() < 0.35) sp *= 0.6;            // soms nog trager
+      c.speed = Math.max(6, Math.round(sp));
+      const pass = passOf(k, c.speed / 100), n = Math.max(1, Math.ceil(c.dur / pass - 0.05));
+      c.dur = Math.max(0.1, Math.min(n * pass, songEnd - c.start - 0.05));          // hele rondes: komt altijd aan het einde
+      if(c.fadeOut > pass * 0.25) c.fadeOut = pass * 0.25;
+      busyUntil[c.lane] = c.start + c.dur;
+    });
+    if(drop.size) for(let i = cues.length - 1; i >= 0; i--) if(drop.has(cues[i])) cues.splice(i, 1);
+    return run.length - drop.size;
+  }
   async function runAuto(opts = {}){
     if(autoBusy) return lastAutoReport;
     autoBusy = true;
@@ -6072,6 +6104,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           songHue: ((strSeed(sc.songId + ':' + seed) % 41) - 20) + (seed - 1) * 23});
         autoPolishSong(res.cues, an, sc, styleKey, dens, rnd);
         autoExtras(res.cues, an, sc, rnd, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace});
+        tameRunners(res.cues, an, sc, rnd);
+        noWhite(res.cues.filter(isLedLane), () => 0.85);          // nog eens wit-controle na het verlengen
         res.genre = genre.name; res.styleKey = styleKey;
         // elk geluidje van dit liedje naar de tijdlijn (alleen binnen het blok van het liedje)
         if(PULSE_AMT > 0 && an.pulses){
@@ -6849,7 +6883,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       }else if(fam === 'ledstrip'){
         normalizeLed(c);
         const isPaint = c.pattern === 'paint';
-        const row = ['L', ms(c.start), ms(c.dur), c.pattern, Math.round(c.speed), Math.round(c.bright * mixOf(c.lane) / 100), c.reverse ? 1 : 0,
+        const row = ['L', ms(c.start), ms(c.dur), c.pattern, Math.round(c.speed), Math.round(c.bright * mixOf(c.lane) / 100), (c.reverse ? 1 : 0) | (COVER_LANES.has(c.lane) ? 2 : 0),
           Math.round(c.zoneFrom), Math.round(c.zoneTo), ms(c.fadeIn), ms(c.fadeOut), isPaint ? 0 : c.stops.length];
         if(isPaint){
           row.push(c.anim);
@@ -7451,7 +7485,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v76';
+  const EDITOR_VERSION = 'v77';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */

@@ -36,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie v76</div>
+  <div class="ver">versie v77</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -347,9 +347,19 @@
     }
   }
 
+  // VOORRANG: flitsen (💡 Beats) en effecten (💡 FX) mengen niet door wat eronder loopt:
+  // waar zij branden gaat de laag eronder uit en komt de flits in de plaats. Overal elders loopt alles gewoon door.
+  // (De RIG doet exact hetzelfde: zie renderLeds in rig_player.ino.)
+  const COVER_LANES = new Set(['led-hits', 'led-fx']);
   function ledFrame(cues, t, N){
-    const buf = new Float32Array(N * 3);
-    cues.forEach(c => { normalizeLed(c); ledRenderCue(c, t - c.start, N, buf); });
+    const buf = new Float32Array(N * 3), tops = [];
+    cues.forEach(c => { normalizeLed(c); if(COVER_LANES.has(c.lane)) tops.push(c); else ledRenderCue(c, t - c.start, N, buf); });
+    if(tops.length){
+      const tmp = new Float32Array(N * 3);
+      tops.forEach(c => { tmp.fill(0); ledRenderCue(c, t - c.start, N, tmp);
+        for(let j = 0; j < N; j++){ const i = j * 3, v = Math.max(tmp[i], tmp[i + 1], tmp[i + 2]); if(v <= 0) continue;
+          const bv = Math.max(buf[i], buf[i + 1], buf[i + 2]), a = Math.min(1, v / Math.max(25, 0.5 * bv)); buf[i] = buf[i] * (1 - a) + tmp[i]; buf[i + 1] = buf[i + 1] * (1 - a) + tmp[i + 1]; buf[i + 2] = buf[i + 2] * (1 - a) + tmp[i + 2]; } });
+    }
     return buf;
   }
 
