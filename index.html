@@ -2303,6 +2303,16 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       I('audio-fade-out','Zachtjes uitgaan','volume',3,{lane:'volume', tag:'UITGAAN', props:{startVolume:100,endVolume:0}}),
       I('audio-silence','Stilte','volume',2,{lane:'volume', tag:'STILTE', props:{startVolume:0,endVolume:0}})
     ]},
+    {id:'space', icon:'🔊', name:'3D-geluid', items:[
+      I('sp-8d','8D: geluid draait rond','space',8,{lane:'space3d', tip:'Het geluid draait langzaam van links naar rechts en terug', props:{mode:'8d', period:4}}),
+      I('sp-lr','Schuif links → rechts','space',4,{lane:'space3d', props:{mode:'lr', period:4}}),
+      I('sp-rl','Schuif rechts → links','space',4,{lane:'space3d', props:{mode:'rl', period:4}}),
+      I('sp-ping','Pingpong op de beat','space',4,{lane:'space3d', tip:'Om de beurt links en rechts', props:{mode:'ping', period:0.5}}),
+      I('sp-left','Alleen links','space',4,{lane:'space3d', props:{mode:'left', period:4}}),
+      I('sp-right','Alleen rechts','space',4,{lane:'space3d', props:{mode:'right', period:4}}),
+      I('sp-split','Bas links, hoog rechts','space',6,{lane:'space3d', tip:'Elke speaker speelt iets anders', props:{mode:'split', period:4}}),
+      I('sp-echo','Echo naar de andere kant','space',6,{lane:'space3d', tip:'Links speelt, rechts antwoordt een tikje later', props:{mode:'echo', period:0.25}})
+    ]},
     {id:'led', icon:'💡', name:'Ledstrip', items:[
       I('led-strip','LED-patroon','ledstrip',3,{props:{pattern:'solid',stops:[{p:0,c:'#FF3D9A'}],colors:['#FF3D9A'],speed:50,bright:100,reverse:false,zoneFrom:0,zoneTo:100,fadeIn:0,fadeOut:0}}),
       I('led-paint','LED inkleuren (elk lichtje)','ledstrip',4,{lane:'led-strip', tip:'Kleur zelf elk lichtje in', props:{pattern:'paint',anim:'none',pix:[],stops:[{p:0,c:'#FF3D9A'}],speed:40,bright:100,reverse:false,zoneFrom:0,zoneTo:100,fadeIn:0,fadeOut:0}})
@@ -2324,8 +2334,13 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     'led-hits':    { title:'💡 Beats',    family:'ledstrip', color:'ledstrip' },
     'led-fx':      { title:'💡 FX',       family:'ledstrip', color:'ledstrip' },
     'led-x':       { title:'💡 Extra',    family:'ledstrip', color:'ledstrip' },
-    'led-bass':    { title:'💡 Bmmm',     family:'ledstrip', color:'ledstrip' }
+    'led-bass':    { title:'💡 Bmmm',     family:'ledstrip', color:'ledstrip' },
+    'space3d':     { title:'🔊 3D-geluid', family:'space', color:'speaker' }
   };
+  // 3D-geluid: welke soorten er zijn (de RIG kent ze met dit nummer)
+  const SPACE_MODES = [['8d', '8D: draait rond'], ['lr', 'Schuif links → rechts'], ['rl', 'Schuif rechts → links'], ['ping', 'Pingpong op de beat'],
+    ['left', 'Alleen links'], ['right', 'Alleen rechts'], ['split', 'Bas links, hoog rechts'], ['echo', 'Echo naar de andere kant']];
+  const SPACE_IDX = Object.fromEntries(SPACE_MODES.map((m, i) => [m[0], i + 1]));
 
   function familyOf(laneKey){
     if(laneKey === 'song') return 'song';
@@ -2350,7 +2365,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   function laneColorKey(laneKey){
     const fam = familyOf(laneKey);
     const map = {
-      song:'song', lighting:'amber', smoke:'magenta', laser:'cyan', speaker:'speaker',
+      song:'song', lighting:'amber', smoke:'magenta', laser:'cyan', speaker:'speaker', space:'speaker',
       ledstrip:'ledstrip', volume:'volume', speed:'speed', pitch:'pitch',
       bass:'bass', mid:'mid', treble:'treble', beat:'beat',
       dmx:'dmx', output:'output', event:'event', section:'section'
@@ -2424,7 +2439,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           startVolume: core.family === 'volume' ? 0 : undefined,
           endVolume: core.family === 'volume' ? 100 : undefined,
           color: core.family === 'lighting' ? '#4D8BFF' : undefined,
-          colors: core.family === 'ledstrip' ? ['#4D8BFF','#B388FF','#FF3D9A'] : undefined
+          colors: core.family === 'ledstrip' ? ['#4D8BFF','#B388FF','#FF3D9A'] : undefined,
+          mode: core.family === 'space' ? '8d' : undefined, period: core.family === 'space' ? 4 : undefined
         };
         currentCartridge.cues.push(cue);
         placeCueEl(cue);
@@ -5998,7 +6014,13 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     // 16. titel-intro: de letters van de titel bepalen de kleuren van de eerste seconden
     { const T = (currentCartridge.title || String(sc.songId)).replace(/\s/g, '').slice(0, 6) || 'RIG', cols = Array.from(T, ch => { const h = (ch.charCodeAt(0) * 47 % 360) / 360, c = hsvToRgb(h, 1, 1); return rgbToHex(c[0], c[1], c[2]); });
       add('led-x', sc.start + 0.35, Math.min(3, sc.dur * 0.1), {pattern: 'paint', anim: 'stack', pix: pixGrad(cols.length > 1 ? cols : [cols[0], sig[0]]), bright: 70, fadeOut: 0.8}); }
-    noWhite(cues, () => rgbToHsv(...hexToRgb(sig[0]))[0]);
+    // 🔊 3D-geluid (als het aanstaat): schuiven in de opbouw, pingpong in de drop, rondraaien in rustige stukken
+    if(o.space){ const sp = (st, d, mode, period) => { if(!inSong(st) || d < 0.5) return; const c = {id: uid(), lane: 'space3d', start: st, dur: Math.min(d, songEnd - st - 0.1), mode, period, auto: true}; cues.push(c); };
+      secs.forEach((x, k) => { const a = abs(x.t0), b = abs(x.t1), L = b - a;
+        if(x.type === 'drop') sp(a, Math.min(L, bl4 * 4), 'ping', bl * 2);
+        else if(x.type === 'calm' || x.type === 'break'){ if(L > bl4 * 4) sp(a + bl4, Math.min(L - bl4 * 2, bl4 * 8), '8d', bl4 * 2); }
+        const nx = secs[k + 1]; if(nx && nx.type === 'drop' && L > bl4 * 2) sp(b - bl4 * 2, bl4 * 2, k % 2 ? 'rl' : 'lr', 4); });
+      const outro = songEnd - Math.min(8, sc.dur * 0.08); sp(outro, songEnd - outro - 0.2, 'echo', Math.min(0.5, bl / 2)); }
   }
   async function runAuto(opts = {}){
     if(autoBusy) return lastAutoReport;
@@ -6016,7 +6038,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       }
       setAutoStatus('Lichtshow ontwerpen…');
       await yieldUI();
-      currentCartridge.cues = currentCartridge.cues.filter(c => !(c.auto && familyOf(c.lane) === 'ledstrip'));
+      currentCartridge.cues = currentCartridge.cues.filter(c => !(c.auto && (familyOf(c.lane) === 'ledstrip' || familyOf(c.lane) === 'space')));
       const manualPaints = currentCartridge.cues.filter(c => familyOf(c.lane) === 'ledstrip' && c.pattern === 'paint').length;
       let budgetLeft = Math.max(0, ESP_MAX_CUES - 6 - currentCartridge.cues.length);
       let paintLeft = Math.max(0, ESP_MAX_PAINTS - manualPaints);
@@ -6048,7 +6070,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           lead: currentCartridge.autoLead !== false, pulse: PULSE_AMT > 0, wheel: wheel ? wheel.c : null,
           songHue: ((strSeed(sc.songId + ':' + seed) % 41) - 20) + (seed - 1) * 23});
         autoPolishSong(res.cues, an, sc, styleKey, dens, rnd);
-        autoExtras(res.cues, an, sc, rnd, {wow: !!currentCartridge.autoWow, style: styleKey});
+        autoExtras(res.cues, an, sc, rnd, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace});
         res.genre = genre.name; res.styleKey = styleKey;
         // elk geluidje van dit liedje naar de tijdlijn (alleen binnen het blok van het liedje)
         if(PULSE_AMT > 0 && an.pulses){
@@ -6253,7 +6275,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         <div class="auto-level"><span>Rustig ↔ Gek</span>
           <div style="display:flex;align-items:center;gap:10px;flex:1"><span>🌙</span><input type="range" id="autoDensity" min="0" max="100" step="5" value="${currentCartridge.autoDensity === undefined ? 50 : currentCartridge.autoDensity}" style="flex:1"><span>🔥</span></div></div>
         <div class="auto-level"><span>Extra</span>
-          <div class="seg" id="autoExtra"><button type="button" data-v="wow" class="${currentCartridge.autoWow ? 'sel' : ''}" title="Alleen de drops nog groter">💥 WOW-drops</button><button type="button" data-v="surprise">🎁 Verras me</button><button type="button" data-v="learn" title="Neemt de instellingen die je het vaakst 👍 gaf">🧠 Zoals ik het mooi vind</button><button type="button" data-v="up" class="${currentCartridge.rating === 1 ? 'sel' : ''}">👍</button><button type="button" data-v="down" class="${currentCartridge.rating === -1 ? 'sel' : ''}">👎</button><button type="button" data-v="video" title="Filmpje (staand, 9:16) van je show om te delen">🎬 Filmpje voor Insta/TikTok</button></div></div>
+          <div class="seg" id="autoExtra"><button type="button" data-v="wow" class="${currentCartridge.autoWow ? 'sel' : ''}" title="Alleen de drops nog groter">💥 WOW-drops</button><button type="button" data-v="space" class="${currentCartridge.autoSpace ? 'sel' : ''}" title="AUTO zet ook 3D-geluid: links/rechts schuiven, pingpong, rondraaien">🔊 3D-geluid</button><button type="button" data-v="surprise">🎁 Verras me</button><button type="button" data-v="learn" title="Neemt de instellingen die je het vaakst 👍 gaf">🧠 Zoals ik het mooi vind</button><button type="button" data-v="up" class="${currentCartridge.rating === 1 ? 'sel' : ''}">👍</button><button type="button" data-v="down" class="${currentCartridge.rating === -1 ? 'sel' : ''}">👎</button><button type="button" data-v="video" title="Filmpje (staand, 9:16) van je show om te delen">🎬 Filmpje voor Insta/TikTok</button></div></div>
         <div class="auto-level"><span>Versies</span>
           <div class="seg" id="autoVersions"><button type="button" data-v="prev">↩ Vorige versie</button><button type="button" data-v="next">🎲 Nieuwe versie</button><button type="button" data-v="fav">⭐ Bewaar deze</button>${(currentCartridge.autoFavs || []).map((f, i) => `<button type="button" data-v="f${i}" title="Terug naar deze versie">⭐ ${f.name}</button>`).join('')}</div></div>
         <div class="auto-level"><span>Hoe druk?</span>
@@ -6328,6 +6350,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     $('autoExtra').addEventListener('click', async e => {
       const bt = e.target.closest('button'); if(!bt) return; const v = bt.dataset.v;
       if(v === 'wow'){ currentCartridge.autoWow = !currentCartridge.autoWow; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoWow ? '💥 Drops zijn nu nog groter' : 'WOW-drops uit'); return; }
+      if(v === 'space'){ currentCartridge.autoSpace = !currentCartridge.autoSpace; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoSpace ? '🔊 AUTO gebruikt nu 3D-geluid (links/rechts)' : '3D-geluid uit'); return; }
       if(v === 'surprise'){ const pick = a => a[Math.floor(Math.random() * a.length)];
         Object.assign(currentCartridge, {autoStyle: pick(Object.keys(AUTO_STYLES)), autoWheel: pick([''].concat(Object.keys(AUTO_PALETTES))), autoDensity: 35 + Math.round(Math.random() * 13) * 5,
           autoLevel: pick([1, 1, 2]), autoColorMode: pick(['muziek', 'palet']), autoLayout: pick(['midden', 'spiegel', 'vol']), autoSeed: (currentCartridge.autoSeed || 1) + 1 + Math.floor(Math.random() * 9)});
@@ -6820,6 +6843,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         lines.push(['S', ms(c.start), ms(c.dur), idx + 1, ms(c.trimOffset || 0)].join(','));
       }else if(fam === 'volume'){
         lines.push(['V', ms(c.start), ms(c.dur), Math.round(c.startVolume ?? 0), Math.round(c.endVolume ?? 100)].join(','));
+      }else if(fam === 'space'){
+        lines.push(['R', ms(c.start), ms(c.dur), SPACE_IDX[c.mode] || 1, ms(c.period || 4)].join(','));
       }else if(fam === 'ledstrip'){
         normalizeLed(c);
         const isPaint = c.pattern === 'paint';
@@ -7425,7 +7450,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v75';
+  const EDITOR_VERSION = 'v76';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -8135,6 +8160,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     if(fam==='smoke') return t('smokeFog').toUpperCase();
     if(fam==='laser') return t('lasers').toUpperCase();
     if(fam==='speaker') return (cue.tag || 'SPK') + ' ' + (cue.speakers||[]).join(',');
+    if(fam==='space') return '🔊 ' + ((SPACE_MODES.find(m => m[0] === cue.mode) || SPACE_MODES[0])[1]);
     if(fam==='ledstrip') return ledLabel(cue);
     if(fam==='volume') return cue.tag || ('VOL ' + Math.round(cue.startVolume||0) + '% > ' + Math.round(cue.endVolume ?? 100) + '%');
     if(fam==='speed') return t('speed').toUpperCase() + ' ' + Number(cue.value ?? 1).toFixed(1) + 'x';
@@ -8530,6 +8556,17 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       `;
       $('cueStartVol').addEventListener('input', e=>{ cue.startVolume=Math.max(0,Math.min(100,parseFloat(e.target.value)||0)); refreshCueEl(cue); setFxForTime(currentTimeNow()); });
       $('cueEndVol').addEventListener('input', e=>{ cue.endVolume=Math.max(0,Math.min(100,parseFloat(e.target.value)||0)); refreshCueEl(cue); setFxForTime(currentTimeNow()); });
+    } else if(fam === 'space'){
+      cue.mode = cue.mode || '8d'; cue.period = Number.isFinite(cue.period) ? cue.period : 4;
+      const lbl = {ping: 'Wissel elke (s)', echo: 'Echo na (s)', '8d': 'Eén keer rond in (s)'}[cue.mode];
+      inspBody.innerHTML = `
+        <div class="inspector-row"><label>3D-geluid</label><select id="spMode">${SPACE_MODES.map(m => `<option value="${m[0]}" ${m[0] === cue.mode ? 'selected' : ''}>${m[1]}</option>`).join('')}</select></div>
+        ${lbl ? `<div class="inspector-row"><label>${lbl}</label><input type="number" id="spPer" min="0.05" max="20" step="0.05" value="${cue.period}"></div>` : ''}
+        <div class="inspector-row"><label>Start (s)</label><input type="number" id="cueStart" step="0.1" value="${cue.start.toFixed(1)}"></div>
+        <div class="inspector-row"><label>Duur (s)</label><input type="number" id="cueDur" step="0.1" value="${cue.dur.toFixed(1)}"></div>
+        <div class="led-cap">Werkt met 2 speakers (links + rechts). Begin en einde lopen zacht over, dus geen tikken.</div>`;
+      $('spMode').addEventListener('change', e => { cue.mode = e.target.value; if(cue.mode === 'ping' && cue.period > 2) cue.period = 0.5; if(cue.mode === 'echo' && cue.period > 0.6) cue.period = 0.25; if(cue.mode === '8d' && cue.period < 1) cue.period = 4; refreshCueEl(cue); pushHistory(); selectCue(cue.id); });
+      if($('spPer')) $('spPer').addEventListener('input', e => { cue.period = Math.max(0.05, Math.min(20, parseFloat(e.target.value) || 1)); if(cue.mode === 'echo') cue.period = Math.min(0.6, cue.period); refreshCueEl(cue); });
     } else if(fam === 'speaker'){
       const spk = cue.speakers || [1,2];
       inspBody.innerHTML = `
@@ -8780,7 +8817,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     trebleFilter.type = 'highshelf';
     trebleFilter.frequency.value = 5200;
     gainNode = audioCtx.createGain();
-    sourceNode.connect(bassFilter).connect(midFilter).connect(trebleFilter).connect(gainNode).connect(audioCtx.destination);
+    sourceNode.connect(bassFilter).connect(midFilter).connect(trebleFilter).connect(gainNode);
+    buildSpaceGraph(gainNode, audioCtx.destination);
     const initialAudioState = timelineAudioState(t);
     activePlaybackRate = initialAudioState.speed;
     activePitchSemitones = initialAudioState.pitch;
@@ -8788,6 +8826,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     if(sourceNode.detune) sourceNode.detune.value = activePitchSemitones * 100;
     applyAudioEdits();
     applyVolumeForTime(t);
+    applySpaceForTime(t);
     const trimOffset = songCue ? Math.max(0, Number(songCue.trimOffset) || 0) : 0;
     const sourceOffset = Math.max(0, offset + trimOffset);
     const remainingCueTime = songCue ? Math.max(0.01, songCue.dur - offset) : Math.max(0.01, buffer.duration - sourceOffset);
@@ -9005,6 +9044,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     updateStageLedStrip(t);
     updateStageVolumeMeter(t);
     applyVolumeForTime(t);
+    applySpaceForTime(t);
     applyTimelineAudioAt(t);
     updateLiveMonitor(t);
   }
@@ -9027,6 +9067,45 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     return (startVol + (endVol - startVol) * p) / 100;
   }
 
+  // ===== 🔊 3D-GELUID (zelfde rekenwerk als op de RIG) =====
+  let SG = null;
+  function buildSpaceGraph(from, to){
+    const ac = audioCtx, n = () => ac.createGain(), sp = ac.createChannelSplitter(2), mg = ac.createChannelMerger(2), mono = n();
+    from.connect(sp); const hL = n(), hR = n(); hL.gain.value = 0.5; hR.gain.value = 0.5; sp.connect(hL, 0); sp.connect(hR, 1); hL.connect(mono); hR.connect(mono);
+    const g = {nL: n(), nR: n(), pL: n(), pR: n(), sL: n(), sR: n(), eL: n(), eR: n()};
+    sp.connect(g.nL, 0); sp.connect(g.nR, 1);
+    mono.connect(g.pL); mono.connect(g.pR);
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
+    mono.connect(lp).connect(g.sL); mono.connect(hp).connect(g.sR);
+    const dl = ac.createDelay(1); mono.connect(g.eL); mono.connect(dl).connect(g.eR);
+    [['nL', 0], ['pL', 0], ['sL', 0], ['eL', 0], ['nR', 1], ['pR', 1], ['sR', 1], ['eR', 1]].forEach(([k, ch]) => g[k].connect(mg, 0, ch));
+    Object.values(g).forEach(x => x.gain.value = 0); g.nL.gain.value = 1; g.nR.gain.value = 1;
+    mg.connect(to); SG = {g, dl};
+  }
+  function spaceGains(cue, t){            // -> {w, mode, pan(0=links..1=rechts), period}
+    if(!cue) return null;
+    const e = t - cue.start, d = cue.dur, per = Math.max(0.05, cue.period || 4), w = Math.max(0, Math.min(1, Math.min(e, d - e) / 0.15));
+    let pan = 0.5;
+    switch(cue.mode){
+      case '8d': pan = 0.5 + 0.5 * Math.sin(2 * Math.PI * e / per); break;
+      case 'lr': pan = Math.max(0, Math.min(1, e / d)); break;
+      case 'rl': pan = 1 - Math.max(0, Math.min(1, e / d)); break;
+      case 'ping': { const k = Math.floor(e / per), f = e - k * per, side = k % 2, x = Math.min(1, f / 0.03); pan = side ? x : 1 - x; if(k === 0) pan = 0; break; }
+      case 'left': pan = 0; break;
+      case 'right': pan = 1; break;
+    }
+    return {w, mode: cue.mode, pan, per};
+  }
+  function applySpaceForTime(t){
+    if(!SG) return; const q = spaceGains(activeCue('space', t), t), g = SG.g, set = (k, v) => setAudioParam(g[k].gain, v);
+    const w = q ? q.w : 0, K = 1.15;
+    ['pL', 'pR', 'sL', 'sR', 'eL', 'eR'].forEach(k => set(k, 0));
+    set('nL', 1 - w); set('nR', 1 - w);
+    if(!q || w <= 0) return;
+    if(q.mode === 'split'){ set('sL', w); set('sR', w); }
+    else if(q.mode === 'echo'){ set('eL', w); set('eR', w * 0.85); setAudioParam(SG.dl.delayTime, Math.min(0.6, q.per)); }
+    else { set('pL', w * K * Math.cos(q.pan * Math.PI / 2)); set('pR', w * K * Math.sin(q.pan * Math.PI / 2)); }
+  }
   function applyVolumeForTime(t){
     const value = volumeForTime(t);
     volKnob.style.setProperty('--v', Math.round(value*100));
