@@ -3322,14 +3322,15 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     const fstep = Math.floor(t * (4 + 20 * sp));
     const hueOff = a === 'hue' ? frac(ph * 0.5) : 0;
     const tri = 1 - Math.abs(frac(ph * 0.5) * 2 - 1), sc1 = (0.5 - 0.5 * Math.cos(Math.PI * tri)) * (N - 1);
-    const px = i => hexToRgb(cue.pix[Math.min(P - 1, Math.floor(i * P / N))]);
+    let PC = PIX_RGB.get(cue.pix); if(!PC){ const rgb = cue.pix.map(hexToRgb); PC = {rgb, hsv: rgb.map(c => rgbToHsv(c[0], c[1], c[2]))}; PIX_RGB.set(cue.pix, PC); }   // 1 keer omzetten (niet mee bewaard)
+    const PR = PC.rgb, PH = PC.hsv, pI = i => Math.min(P - 1, Math.floor(i * P / N)), px = i => PR[pI(i)];
     const fr = frac, ex = Math.exp, sn = Math.sin, pw = Math.pow, mx = Math.max, mn = Math.min, cl = clamp01, ab = Math.abs, fl = Math.floor, hs = v => ledHash(v >>> 0), od = v => Math.floor(v) & 1, cm = b => b < -1 ? 0 : (b < 0 ? 1 + b : Math.exp(-b / 3)), sc = sc1, tr = 1 - Math.abs(frac(ph * 0.5) * 2 - 1), fs = fstep;
     for(let j = 0; j < N; j++){
       let pos = a === 'zoom' ? H + (j - H) / scale : j - shift;
       if(a === 'zoom' && (pos < -0.5 || pos > N - 0.5)) continue;
       pos = ((pos % N) + N) % N;
-      const i0 = Math.floor(pos), f = pos - i0, c0 = px(i0), c1 = px((i0 + 1) % N);
-      const h0 = rgbToHsv(c0[0], c0[1], c0[2]), h1 = rgbToHsv(c1[0], c1[1], c1[2]); let dh = Math.abs(h0[0] - h1[0]); if(dh > 0.5) dh = 1 - dh;
+      const i0 = Math.floor(pos), f = pos - i0, k0 = pI(i0), k1 = pI((i0 + 1) % N), c0 = PR[k0], c1 = PR[k1];
+      const h0 = PH[k0], h1 = PH[k1]; let dh = Math.abs(h0[0] - h1[0]); if(dh > 0.5) dh = 1 - dh;
       const far = h0[2] > 0.02 && h1[2] > 0.02 && dh > 0.12;          // twee heel verschillende kleuren nooit mengen (geeft grijs/wit)
       let c = far ? (f < 0.5 ? c0.slice() : c1.slice()) : [c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f];
       if(c[0] < 0.5 && c[1] < 0.5 && c[2] < 0.5) continue;
@@ -3391,11 +3392,17 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     return out;
   }
 
+  const PIX_RGB = new WeakMap();
+  const HEX_CACHE = new Map();             // elke kleur maar 1 keer omzetten (AUTO tekent de show duizenden keren na)
   function hexToRgb(h){
+    const key = h, hit = HEX_CACHE.get(key);
+    if(hit) return [hit[0], hit[1], hit[2]];  // kopie: niemand kan de bewaarde waarde per ongeluk veranderen
     h = String(h || '#000000').replace('#','');
     if(h.length === 3) h = h.split('').map(x => x + x).join('');
     const n = parseInt(h, 16) || 0;
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const v = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    if(typeof key === 'string' && HEX_CACHE.size < 20000) HEX_CACHE.set(key, v);
+    return [v[0], v[1], v[2]];
   }
   function rgbToHex(r, g, b){
     return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -5612,9 +5619,12 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     if(c.pattern === 'rainbow'){ c.pattern = 'gradient'; c.stops = [0, 0.5, 1].map((p, i) => { const o = hsvToRgb(hue + 0.06 * (i - 1), 1, 1); return {p, c: rgbToHex(o[0], o[1], o[2])}; }); }
     normalizeLed(c);
   }
-  function noWhite(cues, hueAt){
+  // momentopname: welke blokken zijn er, en hoe staan ze (om later alleen de veranderde stukken na te kijken)
+  const nwSnap = cues => new Map(cues.map(c => [c, c.start + '|' + c.dur + '|' + c.bright + '|' + (c.pix ? c.pix.length : '') + '|' + (c.zoneFrom || 0)]));
+  const nwChanged = (cues, snap) => cues.filter(c => snap.get(c) !== c.start + '|' + c.dur + '|' + c.bright + '|' + (c.pix ? c.pix.length : '') + '|' + (c.zoneFrom || 0));
+  function noWhite(cues, hueAt, focus){
     // 1. elke kleur zelf: vol en verzadigd
-    cues.forEach(c => {
+    (focus || cues).forEach(c => {
       const fb = hueAt(c.start);
       if(c.pattern === 'paint' && Array.isArray(c.pix)) c.pix = c.pix.map(x => x === PAINT_OFF ? x : nwHex(x, fb));
       if(Array.isArray(c.stops)){
@@ -5642,13 +5652,18 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     //    de kleurfamilie van het sterkste. Lukt dat niet, dan wordt het zwakkere licht gedimd.
     if(!cues.length) return;
     const N = 50, STEP = 0.012;
+    // alleen nakijken waar iets nieuw is of veranderde (sneller); zonder 'focus': de hele show
+    let wins = null;
+    if(focus){ if(!focus.length) return; wins = focus.map(c => [c.start - 0.05, c.start + c.dur + 0.05]).sort((a, b) => a[0] - b[0]);
+      const m = []; wins.forEach(w => { const l = m[m.length - 1]; if(l && w[0] <= l[1]) l[1] = Math.max(l[1], w[1]); else m.push(w.slice()); }); wins = m; }
     const isWhite = (buf, i) => { const r = Math.min(255, buf[i]), g = Math.min(255, buf[i + 1]), b = Math.min(255, buf[i + 2]);
       const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx > 70 && mn / mx > 0.33; };
     for(let round = 0; round < 5; round++){
       const list = cues.slice().sort((a, b) => a.start - b.start);
       let t0 = list[0].start, t1 = 0; list.forEach(c => { t1 = Math.max(t1, c.start + c.dur); });
-      let fixes = 0, k = 0; const act = [];
+      let fixes = 0, k = 0, wi = 0; const act = [];
       for(let t = t0; t < t1; t += STEP){
+        if(wins){ while(wi < wins.length && wins[wi][1] < t) wi++; if(wi >= wins.length) break; if(t < wins[wi][0]) t = wins[wi][0]; }
         while(k < list.length && list[k].start <= t){ act.push(list[k]); k++; }
         for(let i = act.length - 1; i >= 0; i--) if(act[i].start + act[i].dur <= t) act.splice(i, 1);
         if(!act.length) continue;
@@ -5843,7 +5858,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   }
   const isLedLane = c => c && c.lane && c.lane.indexOf('led') === 0;
   function autoPolishSong(cues, an, sc, styleKey, dens, rnd){
-    const tr = sc.trimOffset || 0, songEnd = sc.start + sc.dur;
+    const tr = sc.trimOffset || 0, songEnd = sc.start + sc.dur, nwBefore = nwSnap(cues);
     // 1. dichtheid: "rustig" laat een deel van de extra effecten weg (de basis blijft altijd branden)
     if(dens < 45){
       const drop = (45 - dens) / 45 * 0.65;
@@ -5931,7 +5946,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       if(c.start >= o0){ const k = (c.start - o0) / outro; c.bright = Math.max(5, Math.round((c.bright || 100) * (1 - 0.6 * k))); }
       if(c.start + c.dur >= songEnd - 0.05 && c.dur > 0.5) c.fadeOut = Math.max(c.fadeOut || 0, Math.min(c.dur * 0.8, 3));
     });    // nooit wit: ook na al deze extra's nog eens alles nakijken
-    noWhite(cues, t => { const c = hexToRgb(COLS[Math.floor((t - sc.start) / (bl4 * 4)) % COLS.length]); return rgbToHsv(c[0], c[1], c[2])[0]; });
+    noWhite(cues, t => { const c = hexToRgb(COLS[Math.floor((t - sc.start) / (bl4 * 4)) % COLS.length]); return rgbToHsv(c[0], c[1], c[2])[0]; }, nwChanged(cues, nwBefore));
   }
   // tussen twee liedjes: de kleuren van het ene vloeien over in die van het volgende
   function autoSongTransitions(songCues){
@@ -5948,6 +5963,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   }
   // ===== EXTRA'S v71: refrein-handtekening, laatste refrein groots, echte stiltes, solo's, piano-druppels, filmische intro, WOW =====
   function autoExtras(cues, an, sc, rnd, o){
+    const nwBefore = nwSnap(cues);
     const tr = sc.trimOffset || 0, songEnd = sc.start + sc.dur, bl = an.beatLen || 0.5, bl4 = bl * 4;
     const abs = t => sc.start + t - tr, inSong = t => t > sc.start + 0.3 && t < songEnd - 0.3;
     const add = (lane, st, d, pp) => { if(!inSong(st)) return null; const c = mkLed(lane, st, Math.max(0.05, Math.min(d, songEnd - st)), pp); c.auto = true; cues.push(c); return c; };
@@ -6029,7 +6045,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     // 16. titel-intro: de letters van de titel bepalen de kleuren van de eerste seconden
     { const T = (currentCartridge.title || String(sc.songId)).replace(/\s/g, '').slice(0, 6) || 'RIG', cols = Array.from(T, ch => { const h = (ch.charCodeAt(0) * 47 % 360) / 360, c = hsvToRgb(h, 1, 1); return rgbToHex(c[0], c[1], c[2]); });
       add('led-x', sc.start + 0.35, Math.min(3, sc.dur * 0.1), {pattern: 'paint', anim: 'stack', pix: pixGrad(cols.length > 1 ? cols : [cols[0], sig[0]]), bright: 70, fadeOut: 0.8}); }
-    noWhite(cues, () => rgbToHsv(...hexToRgb(sig[0]))[0]);
+    noWhite(cues, () => rgbToHsv(...hexToRgb(sig[0]))[0], nwChanged(cues, nwBefore));
     // 🎉 slingers op de grootste drop (als het aanstaat; maar 1 keer per show)
     if(o.slingers && !o.slingersDone){ let best = null, bv = -1;
       secs.forEach((x, k) => { if(x.type !== 'drop') return; let e = 0, n = 0; (an.loudB || []).forEach((v, i) => { const tb = (an.beats || [])[i]; if(tb >= x.t0 && tb < x.t1){ e += v; n++; } }); const sc2 = n ? e / n : 0; if(sc2 >= bv){ bv = sc2; best = x; } });
@@ -6160,8 +6176,9 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           songHue: ((strSeed(sc.songId + ':' + seed) % 41) - 20) + (seed - 1) * 23});
         autoPolishSong(res.cues, an, sc, styleKey, dens, rnd);
         autoExtras(res.cues, an, sc, rnd, Object.assign(extraOpts, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace, slingers: !!currentCartridge.autoSlingers}));
+        const nwT = nwSnap(res.cues);
         tameRunners(res.cues, an, sc, rnd);
-        noWhite(res.cues.filter(isLedLane), () => 0.85);          // nog eens wit-controle na het verlengen
+        noWhite(res.cues.filter(isLedLane), () => 0.85, nwChanged(res.cues, nwT).filter(isLedLane));   // nog eens wit-controle, alleen waar lichtjes verlengd zijn
         addShowcase(res.cues, an, sc);                              // ✨ grote momenten als laatste (fel, eigen kleuren)
         res.genre = genre.name; res.styleKey = styleKey;
         // elk geluidje van dit liedje naar de tijdlijn (alleen binnen het blok van het liedje)
@@ -7503,29 +7520,43 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   }
 
   // Een hele map (of selectie) exporteren: elke show krijgt zijn eigen map shows/<naam>/ op de SD-kaart
+  // wat er al op de SD-kaart staat (per show: wanneer bewaard + mapnaam), zodat ongewijzigde shows niet opnieuw moeten
+  const sdDoneGet = () => { try{ return JSON.parse(localStorage.getItem('rigSdDone') || '{}'); }catch(e){ return {}; } };
+  const sdDoneSet = m => { try{ localStorage.setItem('rigSdDone', JSON.stringify(m)); }catch(e){} };
+  async function sdHasShow(root, slug){
+    try{ const sh = await root.getDirectoryHandle('shows'); const d = await sh.getDirectoryHandle(slug); await d.getFileHandle('performance.txt'); return true; }catch(e){ return false; }
+  }
   async function libBatchExport(metas){
     if(lib.busy) return;
     let root = null;
     if(window.showDirectoryPicker){
       try{ root = await window.showDirectoryPicker({mode:'readwrite'}); }
       catch(err){ if(err && err.name === 'AbortError') return; root = null; }
-    }else if(metas.length > 8 && !confirm('Je browser kan niet rechtstreeks naar een map schrijven, dus alles komt in één groot ZIP-bestand (' + metas.length + ' shows). Dat kan heel groot worden. Doorgaan?\n\nTip: met Chrome of Edge kun je meteen de SD-kaart kiezen.')) return;
+    }else if(metas.length > 8 && !confirm('Je browser kan niet rechtstreeks naar een map schrijven, dus alles komt in één groot ZIP-bestand (' + metas.length + ' shows). Dat kan heel groot worden. Doorgaan?')) return;
     lib.busy = true; lib.cancel = false;
-    const used = new Set(), zipFiles = [], problems = [];
-    let done = 0;
+    const used = new Set(), zipFiles = [], problems = [], doneMap = sdDoneGet();
+    let done = 0, skipped = 0, writing = Promise.resolve();          // schrijven naar de kaart gebeurt TERWIJL de volgende show al klaargemaakt wordt
     try{
       for(let i = 0; i < metas.length; i++){
         if(lib.cancel) break;
-        libProgress('Exporteren ' + (i + 1) + '/' + metas.length + ': ' + (metas[i].title || 'show'), i / metas.length, true);
-        const cart = await libGet(metas[i].id); if(!cart) continue;
+        const m = metas[i], prev = doneMap[m.id];
+        // ongewijzigd en staat er al op: overslaan (veel sneller de tweede keer)
+        if(root && prev && prev.savedAt === (m.savedAt || 0) && !used.has(prev.slug) && await sdHasShow(root, prev.slug)){ used.add(prev.slug); skipped++; done++; continue; }
+        libProgress('Exporteren ' + (i + 1) + '/' + metas.length + ': ' + (m.title || 'show') + (skipped ? '  (' + skipped + ' al op de kaart)' : ''), i / metas.length, true);
+        const cart = await libGet(m.id); if(!cart) continue;
         await loadCartridge(cart);
         const res = await buildExportFiles();
         if(res.missing) problems.push((cart.title || 'show') + ' (' + res.missing + ' liedje(s) zonder geluid)');
         let slug = res.slug, k = 2; while(used.has(slug)) slug = res.slug + '-' + (k++); used.add(slug);
-        if(root) await writeShowToDir(root, slug, res.files);
+        if(root){
+          await writing;                                               // vorige show klaar met schrijven?
+          const id = m.id, sv = m.savedAt || 0;
+          writing = writeShowToDir(root, slug, res.files).then(() => { doneMap[id] = {savedAt: sv, slug}; sdDoneSet(doneMap); });
+        }
         else for(const f of res.files) zipFiles.push({name: 'shows/' + slug + '/' + f.name, data: new Uint8Array(await f.blob.arrayBuffer())});
         done++;
       }
+      await writing;
       if(!root && zipFiles.length){
         const fname = (lib.folder && lib.folder !== '*' ? slugify(lib.folder) : 'shows') + '.zip';
         downloadBlob(zipStore(zipFiles), fname);
@@ -7533,8 +7564,9 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     }catch(err){
       console.error(err); toast('Export gestopt: ' + (err && err.message || err), 7000);
     }finally{
+      try{ await writing; }catch(e){}
       lib.busy = false; libProgress(null); await libReload();
-      toast(done + ' show(s) geëxporteerd' + (root ? ' naar de map shows/' : ' in een ZIP') + (problems.length ? ' — let op: ' + problems.join(', ') : ''), 8000);
+      toast(done + ' show(s) op de kaart' + (skipped ? ' (' + skipped + ' waren al goed en zijn overgeslagen)' : '') + (root ? ' in de map shows/' : ' in een ZIP') + (problems.length ? ' — let op: ' + problems.join(', ') : ''), 8000);
     }
   }
   $('libOpenBtn').addEventListener('click', openLibrary);
@@ -7550,7 +7582,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v80';
+  const EDITOR_VERSION = 'v81';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
