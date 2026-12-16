@@ -6014,6 +6014,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     // 16. titel-intro: de letters van de titel bepalen de kleuren van de eerste seconden
     { const T = (currentCartridge.title || String(sc.songId)).replace(/\s/g, '').slice(0, 6) || 'RIG', cols = Array.from(T, ch => { const h = (ch.charCodeAt(0) * 47 % 360) / 360, c = hsvToRgb(h, 1, 1); return rgbToHex(c[0], c[1], c[2]); });
       add('led-x', sc.start + 0.35, Math.min(3, sc.dur * 0.1), {pattern: 'paint', anim: 'stack', pix: pixGrad(cols.length > 1 ? cols : [cols[0], sig[0]]), bright: 70, fadeOut: 0.8}); }
+    noWhite(cues, () => rgbToHsv(...hexToRgb(sig[0]))[0]);
     // 🔊 3D-geluid (als het aanstaat): schuiven in de opbouw, pingpong in de drop, rondraaien in rustige stukken
     if(o.space){ const sp = (st, d, mode, period) => { if(!inSong(st) || d < 0.5) return; const c = {id: uid(), lane: 'space3d', start: st, dur: Math.min(d, songEnd - st - 0.1), mode, period, auto: true}; cues.push(c); };
       secs.forEach((x, k) => { const a = abs(x.t0), b = abs(x.t1), L = b - a;
