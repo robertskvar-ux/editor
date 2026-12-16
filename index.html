@@ -2303,6 +2303,9 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       I('audio-fade-out','Zachtjes uitgaan','volume',3,{lane:'volume', tag:'UITGAAN', props:{startVolume:100,endVolume:0}}),
       I('audio-silence','Stilte','volume',2,{lane:'volume', tag:'STILTE', props:{startVolume:0,endVolume:0}})
     ]},
+    {id:'room', icon:'🎉', name:'In de kamer', items:[
+      I('room-slingers','Slingers vallen','roomfx',1.5,{lane:'room-fx', tip:'Het luikje aan het plafond gaat open: de slingers vallen (servo op GPIO 47)', props:{fx:'slingers'}})
+    ]},
     {id:'space', icon:'🔊', name:'3D-geluid', items:[
       I('sp-8d','8D: geluid draait rond','space',8,{lane:'space3d', tip:'Het geluid draait langzaam van links naar rechts en terug', props:{mode:'8d', period:4}}),
       I('sp-lr','Schuif links → rechts','space',4,{lane:'space3d', props:{mode:'lr', period:4}}),
@@ -2335,7 +2338,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     'led-fx':      { title:'💡 FX',       family:'ledstrip', color:'ledstrip' },
     'led-x':       { title:'💡 Extra',    family:'ledstrip', color:'ledstrip' },
     'led-bass':    { title:'💡 Bmmm',     family:'ledstrip', color:'ledstrip' },
-    'space3d':     { title:'🔊 3D-geluid', family:'space', color:'speaker' }
+    'space3d':     { title:'🔊 3D-geluid', family:'space', color:'speaker' },
+    'room-fx':     { title:'🎉 In de kamer', family:'roomfx', color:'output' }
   };
   // 3D-geluid: welke soorten er zijn (de RIG kent ze met dit nummer)
   const SPACE_MODES = [['8d', '8D: draait rond'], ['lr', 'Schuif links → rechts'], ['rl', 'Schuif rechts → links'], ['ping', 'Pingpong op de beat'],
@@ -2365,7 +2369,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   function laneColorKey(laneKey){
     const fam = familyOf(laneKey);
     const map = {
-      song:'song', lighting:'amber', smoke:'magenta', laser:'cyan', speaker:'speaker', space:'speaker',
+      song:'song', lighting:'amber', smoke:'magenta', laser:'cyan', speaker:'speaker', space:'speaker', roomfx:'output',
       ledstrip:'ledstrip', volume:'volume', speed:'speed', pitch:'pitch',
       bass:'bass', mid:'mid', treble:'treble', beat:'beat',
       dmx:'dmx', output:'output', event:'event', section:'section'
@@ -2440,7 +2444,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           endVolume: core.family === 'volume' ? 100 : undefined,
           color: core.family === 'lighting' ? '#4D8BFF' : undefined,
           colors: core.family === 'ledstrip' ? ['#4D8BFF','#B388FF','#FF3D9A'] : undefined,
-          mode: core.family === 'space' ? '8d' : undefined, period: core.family === 'space' ? 4 : undefined
+          mode: core.family === 'space' ? '8d' : undefined, period: core.family === 'space' ? 4 : undefined, fx: core.family === 'roomfx' ? 'slingers' : undefined
         };
         currentCartridge.cues.push(cue);
         placeCueEl(cue);
@@ -6025,6 +6029,10 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     { const T = (currentCartridge.title || String(sc.songId)).replace(/\s/g, '').slice(0, 6) || 'RIG', cols = Array.from(T, ch => { const h = (ch.charCodeAt(0) * 47 % 360) / 360, c = hsvToRgb(h, 1, 1); return rgbToHex(c[0], c[1], c[2]); });
       add('led-x', sc.start + 0.35, Math.min(3, sc.dur * 0.1), {pattern: 'paint', anim: 'stack', pix: pixGrad(cols.length > 1 ? cols : [cols[0], sig[0]]), bright: 70, fadeOut: 0.8}); }
     noWhite(cues, () => rgbToHsv(...hexToRgb(sig[0]))[0]);
+    // 🎉 slingers op de grootste drop (als het aanstaat; maar 1 keer per show)
+    if(o.slingers && !o.slingersDone){ let best = null, bv = -1;
+      secs.forEach((x, k) => { if(x.type !== 'drop') return; let e = 0, n = 0; (an.loudB || []).forEach((v, i) => { const tb = (an.beats || [])[i]; if(tb >= x.t0 && tb < x.t1){ e += v; n++; } }); const sc2 = n ? e / n : 0; if(sc2 >= bv){ bv = sc2; best = x; } });
+      if(best && inSong(abs(best.t0))){ cues.push({id: uid(), lane: 'room-fx', start: abs(best.t0), dur: 1.5, fx: 'slingers', auto: true}); o.slingersDone = true; } }
     // 🔊 3D-geluid (als het aanstaat): schuiven in de opbouw, pingpong in de drop, rondraaien in rustige stukken
     if(o.space){ const sp = (st, d, mode, period) => { if(!inSong(st) || d < 0.5) return; const c = {id: uid(), lane: 'space3d', start: st, dur: Math.min(d, songEnd - st - 0.1), mode, period, auto: true}; cues.push(c); };
       secs.forEach((x, k) => { const a = abs(x.t0), b = abs(x.t1), L = b - a;
@@ -6071,7 +6079,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       }
       setAutoStatus('Lichtshow ontwerpen…');
       await yieldUI();
-      currentCartridge.cues = currentCartridge.cues.filter(c => !(c.auto && (familyOf(c.lane) === 'ledstrip' || familyOf(c.lane) === 'space')));
+      currentCartridge.cues = currentCartridge.cues.filter(c => !(c.auto && (familyOf(c.lane) === 'ledstrip' || familyOf(c.lane) === 'space' || familyOf(c.lane) === 'roomfx')));
+      const extraOpts = {slingersDone: false};
       const manualPaints = currentCartridge.cues.filter(c => familyOf(c.lane) === 'ledstrip' && c.pattern === 'paint').length;
       let budgetLeft = Math.max(0, ESP_MAX_CUES - 6 - currentCartridge.cues.length);
       let paintLeft = Math.max(0, ESP_MAX_PAINTS - manualPaints);
@@ -6103,7 +6112,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           lead: currentCartridge.autoLead !== false, pulse: PULSE_AMT > 0, wheel: wheel ? wheel.c : null,
           songHue: ((strSeed(sc.songId + ':' + seed) % 41) - 20) + (seed - 1) * 23});
         autoPolishSong(res.cues, an, sc, styleKey, dens, rnd);
-        autoExtras(res.cues, an, sc, rnd, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace});
+        autoExtras(res.cues, an, sc, rnd, Object.assign(extraOpts, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace, slingers: !!currentCartridge.autoSlingers}));
         tameRunners(res.cues, an, sc, rnd);
         noWhite(res.cues.filter(isLedLane), () => 0.85);          // nog eens wit-controle na het verlengen
         res.genre = genre.name; res.styleKey = styleKey;
@@ -6310,7 +6319,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         <div class="auto-level"><span>Rustig ↔ Gek</span>
           <div style="display:flex;align-items:center;gap:10px;flex:1"><span>🌙</span><input type="range" id="autoDensity" min="0" max="100" step="5" value="${currentCartridge.autoDensity === undefined ? 50 : currentCartridge.autoDensity}" style="flex:1"><span>🔥</span></div></div>
         <div class="auto-level"><span>Extra</span>
-          <div class="seg" id="autoExtra"><button type="button" data-v="wow" class="${currentCartridge.autoWow ? 'sel' : ''}" title="Alleen de drops nog groter">💥 WOW-drops</button><button type="button" data-v="space" class="${currentCartridge.autoSpace ? 'sel' : ''}" title="AUTO zet ook 3D-geluid: links/rechts schuiven, pingpong, rondraaien">🔊 3D-geluid</button><button type="button" data-v="surprise">🎁 Verras me</button><button type="button" data-v="learn" title="Neemt de instellingen die je het vaakst 👍 gaf">🧠 Zoals ik het mooi vind</button><button type="button" data-v="up" class="${currentCartridge.rating === 1 ? 'sel' : ''}">👍</button><button type="button" data-v="down" class="${currentCartridge.rating === -1 ? 'sel' : ''}">👎</button><button type="button" data-v="video" title="Filmpje (staand, 9:16) van je show om te delen">🎬 Filmpje voor Insta/TikTok</button></div></div>
+          <div class="seg" id="autoExtra"><button type="button" data-v="wow" class="${currentCartridge.autoWow ? 'sel' : ''}" title="Alleen de drops nog groter">💥 WOW-drops</button><button type="button" data-v="space" class="${currentCartridge.autoSpace ? 'sel' : ''}" title="AUTO zet ook 3D-geluid: links/rechts schuiven, pingpong, rondraaien">🔊 3D-geluid</button><button type="button" data-v="slingers" class="${currentCartridge.autoSlingers ? 'sel' : ''}" title="Slingers laten vallen op de grootste drop (1 keer per show)">🎉 Slingers</button><button type="button" data-v="surprise">🎁 Verras me</button><button type="button" data-v="learn" title="Neemt de instellingen die je het vaakst 👍 gaf">🧠 Zoals ik het mooi vind</button><button type="button" data-v="up" class="${currentCartridge.rating === 1 ? 'sel' : ''}">👍</button><button type="button" data-v="down" class="${currentCartridge.rating === -1 ? 'sel' : ''}">👎</button><button type="button" data-v="video" title="Filmpje (staand, 9:16) van je show om te delen">🎬 Filmpje voor Insta/TikTok</button></div></div>
         <div class="auto-level"><span>Versies</span>
           <div class="seg" id="autoVersions"><button type="button" data-v="prev">↩ Vorige versie</button><button type="button" data-v="next">🎲 Nieuwe versie</button><button type="button" data-v="fav">⭐ Bewaar deze</button>${(currentCartridge.autoFavs || []).map((f, i) => `<button type="button" data-v="f${i}" title="Terug naar deze versie">⭐ ${f.name}</button>`).join('')}</div></div>
         <div class="auto-level"><span>Hoe druk?</span>
@@ -6386,6 +6395,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       const bt = e.target.closest('button'); if(!bt) return; const v = bt.dataset.v;
       if(v === 'wow'){ currentCartridge.autoWow = !currentCartridge.autoWow; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoWow ? '💥 Drops zijn nu nog groter' : 'WOW-drops uit'); return; }
       if(v === 'space'){ currentCartridge.autoSpace = !currentCartridge.autoSpace; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoSpace ? '🔊 AUTO gebruikt nu 3D-geluid (links/rechts)' : '3D-geluid uit'); return; }
+      if(v === 'slingers'){ currentCartridge.autoSlingers = !currentCartridge.autoSlingers; currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast(currentCartridge.autoSlingers ? '🎉 De slingers vallen op de grootste drop' : 'Slingers uit'); return; }
       if(v === 'surprise'){ const pick = a => a[Math.floor(Math.random() * a.length)];
         Object.assign(currentCartridge, {autoStyle: pick(Object.keys(AUTO_STYLES)), autoWheel: pick([''].concat(Object.keys(AUTO_PALETTES))), autoDensity: 35 + Math.round(Math.random() * 13) * 5,
           autoLevel: pick([1, 1, 2]), autoColorMode: pick(['muziek', 'palet']), autoLayout: pick(['midden', 'spiegel', 'vol']), autoSeed: (currentCartridge.autoSeed || 1) + 1 + Math.floor(Math.random() * 9)});
@@ -6878,6 +6888,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         lines.push(['S', ms(c.start), ms(c.dur), idx + 1, ms(c.trimOffset || 0)].join(','));
       }else if(fam === 'volume'){
         lines.push(['V', ms(c.start), ms(c.dur), Math.round(c.startVolume ?? 0), Math.round(c.endVolume ?? 100)].join(','));
+      }else if(fam === 'roomfx'){
+        lines.push(['X', ms(c.start), 1500, 1, 0].join(','));
       }else if(fam === 'space'){
         lines.push(['R', ms(c.start), ms(c.dur), SPACE_IDX[c.mode] || 1, ms(c.period || 4)].join(','));
       }else if(fam === 'ledstrip'){
@@ -7485,7 +7497,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v77';
+  const EDITOR_VERSION = 'v78';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -8195,6 +8207,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     if(fam==='smoke') return t('smokeFog').toUpperCase();
     if(fam==='laser') return t('lasers').toUpperCase();
     if(fam==='speaker') return (cue.tag || 'SPK') + ' ' + (cue.speakers||[]).join(',');
+    if(fam==='roomfx') return '🎉 Slingers';
     if(fam==='space') return '🔊 ' + ((SPACE_MODES.find(m => m[0] === cue.mode) || SPACE_MODES[0])[1]);
     if(fam==='ledstrip') return ledLabel(cue);
     if(fam==='volume') return cue.tag || ('VOL ' + Math.round(cue.startVolume||0) + '% > ' + Math.round(cue.endVolume ?? 100) + '%');
@@ -8591,6 +8604,12 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       `;
       $('cueStartVol').addEventListener('input', e=>{ cue.startVolume=Math.max(0,Math.min(100,parseFloat(e.target.value)||0)); refreshCueEl(cue); setFxForTime(currentTimeNow()); });
       $('cueEndVol').addEventListener('input', e=>{ cue.endVolume=Math.max(0,Math.min(100,parseFloat(e.target.value)||0)); refreshCueEl(cue); setFxForTime(currentTimeNow()); });
+    } else if(fam === 'roomfx'){
+      cue.fx = 'slingers'; cue.dur = 1.5;
+      inspBody.innerHTML = `
+        <div class="inspector-row"><label>Wat</label><div>🎉 Slingers vallen van het plafond</div></div>
+        <div class="inspector-row"><label>Moment (s)</label><input type="number" id="cueStart" step="0.1" value="${cue.start.toFixed(1)}"></div>
+        <div class="led-cap">Op dit moment gaat het luikje open. Na de show: vul de slingers opnieuw en druk in de telefoon-app op <b>Luikje sluiten</b>. Elk blok gaat maar 1 keer per keer dat de show speelt.</div>`;
     } else if(fam === 'space'){
       cue.mode = cue.mode || '8d'; cue.period = Number.isFinite(cue.period) ? cue.period : 4;
       const lbl = {ping: 'Wissel elke (s)', echo: 'Echo na (s)', '8d': 'Eén keer rond in (s)'}[cue.mode];
@@ -9068,7 +9087,24 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     return level;
   }
 
+  // 🎉 voorbeeld: vallende slingers op het podium als de afspeelkop over een slinger-blok gaat
+  let lastFxT = -1;
+  function roomFxPreview(t){
+    if(t < lastFxT - 0.5 || t > lastFxT + 1){ lastFxT = t; return; }          // sprong (zoeken): niets laten vallen
+    const hit = currentCartridge.cues.find(c => familyOf(c.lane) === 'roomfx' && c.start > lastFxT && c.start <= t);
+    lastFxT = t;
+    if(!hit) return;
+    const st = $('stagePreview'); if(!st) return;
+    const box = document.createElement('div'); box.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5';
+    const cols = ['#FF2D7A', '#FFD000', '#00C9E0', '#7B4DFF', '#00D68F', '#FF8A00'];
+    for(let i = 0; i < 40; i++){ const p = document.createElement('i'), h = 18 + Math.random() * 40;
+      p.style.cssText = `position:absolute;top:-${h}px;left:${Math.random() * 100}%;width:4px;height:${h}px;border-radius:3px;background:${cols[i % 6]};transform:rotate(${Math.random() * 60 - 30}deg);transition:top ${1.6 + Math.random() * 1.4}s cubic-bezier(.3,.1,.6,1),transform 2.5s`;
+      box.appendChild(p); requestAnimationFrame(() => requestAnimationFrame(() => { p.style.top = '110%'; p.style.transform = `rotate(${Math.random() * 360}deg)`; })); }
+    if(getComputedStyle(st).position === 'static') st.style.position = 'relative';
+    st.appendChild(box); setTimeout(() => box.remove(), 3500); toast('🎉 Slingers vallen!', 1500);
+  }
   function setFxForTime(t){
+    roomFxPreview(t);
     const lightCue = activeCue('lighting', t);
     if(lightCue){
       stageGlow.style.setProperty('--c', lightCue.color || '#FF8A3D');
