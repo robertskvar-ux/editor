@@ -4489,6 +4489,15 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
 
   const analysisCache = new Map();          // songId -> analyse
   const envCache = new Map();
+  // wat AUTO hoorde blijft bewaard (ook na herladen), zodat "opnieuw maken" nooit opnieuw moet luisteren
+  let envDbP = null;
+  function envDb(){ return envDbP || (envDbP = new Promise(res => { try{ const r = indexedDB.open('rig-env', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('env'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }catch(e){ res(null); } })); }
+  async function envLoad(key){ const db = await envDb(); if(!db) return null;
+    return new Promise(res => { try{ const q = db.transaction('env').objectStore('env').get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }catch(e){ res(null); } }); }
+  async function envSave(key, E){ const db = await envDb(); if(!db) return;
+    try{ db.transaction('env', 'readwrite').objectStore('env').put(E, key); }catch(e){} }
+  const envKey = (song, buf) => song.id + '|' + buf.length + '|' + buf.sampleRate;
   const shownAn = new Map();                // songId -> analyse zoals AUTO ze gebruikte (met vibes en jouw aanpassingen)
   const anFor = id => shownAn.get(id) || analysisCache.get(id);               // songId -> frequentiebanden (zodat een tempo-correctie snel gaat)
   async function analyseSong(song){
@@ -4496,6 +4505,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     const buf = audioBuffers[song.id];
     if(!buf) return null;
     const ed = (currentCartridge.autoEdits || {})[song.id];
+    if(!envCache.has(song.id)){ const st = await envLoad(envKey(song, buf)); if(st && st.low && st.full) envCache.set(song.id, st); }
     if(envCache.has(song.id)){
       const an = analyseEnvelopes(envCache.get(song.id), buf.duration, ed && ed.bpm);
       an.lead = anLead(envCache.get(song.id));
@@ -4512,7 +4522,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       leadHi: await anBand(buf, [['highpass', 1000], ['lowpass', 3500]]),
       side:   await anBand(buf, [['highpass', 200], ['lowpass', 6000]], true)
     };
-    envCache.set(song.id, E);
+    envCache.set(song.id, E); envSave(envKey(song, buf), E);
     const an = analyseEnvelopes(E, buf.duration, ed && ed.bpm);
     an.lead = anLead(E);
     analysisCache.set(song.id, an);
@@ -5455,7 +5465,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         // 7. break: langzaam twinkelende sterretjes
         if(sec.type === 'break' || sec.type === 'calm') ov(sec.t0, sec.t1 - sec.t0, {pattern:'paint', anim:'twinkle', pix: pixDots(mixHex(C[0], '#FFFFFF', 0.5), C[2], k + 11), speed: 20, bright: 35, fadeIn: 2 * bl, fadeOut: 2 * bl});
         // 8. call & response in een couplet: om de 2 maten licht links, dan rechts
-        if(sec.type === 'mid' && sec.bar1 - sec.bar0 >= 4){
+        if(false && sec.type === 'mid' && sec.bar1 - sec.bar0 >= 4){   // uit: licht alleen links/rechts
           for(let bar = sec.bar0; bar < sec.bar1; bar += 2){
             const s = barT(bar), right = ((bar - sec.bar0) >> 1) % 2 === 1;
             if(s >= sec.t1) break;
@@ -5474,7 +5484,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     /* ---- Herkenbare stukjes: als er een riff/melodietje bijkomt, krijgt het zijn EIGEN licht. Bij binnenkomst een opvallend moment,
             en dan op elke noot van dat stukje een vonk aan de zijkanten in een vast patroon. Komt hetzelfde stukje later terug,
             dan komt ook hetzelfde licht terug (herkenbaar), maar het reageert echt op wat je hoort. ---- */
-    if(byMusic && L > 0 && an.hooks){
+    if(false && byMusic && L > 0 && an.hooks){   // uit: losse lichtjes per instrument lieten de rest van de strip zwart
       const POS = [[[4, 14], [86, 96]], [[2, 12], [30, 40], [60, 70], [88, 98]], [[86, 96], [62, 72], [28, 38], [4, 14]], [[44, 56], [4, 14], [86, 96]]];
       an.hooks.forEach(hk => {
         // INSTRUMENTEN op hun eigen plek: hoge klanken (synth) rechts, middenklanken (gitaar/piano) links, de stem blijft in het midden
@@ -5969,7 +5979,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     const abs = t => sc.start + t - tr, inSong = t => t > sc.start + 0.3 && t < songEnd - 0.3;
     const add = (lane, st, d, pp) => { if(!inSong(st)) return null; const c = mkLed(lane, st, Math.max(0.05, Math.min(d, songEnd - st)), pp); c.auto = true; cues.push(c); return c; };
     const secs = an.sections || [];
-    const SIGS = [['#FF2D7A', '#7B4DFF'], ['#00C9E0', '#7B4DFF'], ['#FF8A00', '#FF2D7A'], ['#00D68F', '#00C9E0'], ['#7B4DFF', '#FF8A00']];
+    const SIGS = [['#FF2D7A', '#7B4DFF'], ['#00C9E0', '#7B4DFF'], ['#FF8A00', '#FF2D7A'], ['#00D68F', '#00C9E0'], ['#7B4DFF', '#2FA8FF']];   // buurkleuren: passen bij elkaar
     const sig = SIGS[strSeed(String(sc.songId)) % SIGS.length];
     // 3. refrein-handtekening: elk refrein (luid stuk) begint met precies hetzelfde effect, zodat je het herkent
     const highs = secs.map((x, k) => ({x, k})).filter(q => q.x.type === 'high' || q.x.type === 'drop');
@@ -6004,7 +6014,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         if(an.hiB[i] > 0.8 && (an.loudB ? an.loudB[i] > 0.45 : true) && ldAt(t) < 0.3){ cnt++;
           add('led-x', abs(t), bl * 2, {pattern: 'paint', anim: 'move', pix: pixTwinComet(sig[i % 2], 6), speed: 120, bright: 75, reverse: (i / 2) % 2 === 1, fadeOut: bl * 0.4}); } } }
     // 8. piano / rustige stukken: zachte druppels licht op willekeurige plekken
-    secs.forEach(x => { if(x.type !== 'calm' && x.type !== 'break') return;
+    if(false) secs.forEach(x => { if(x.type !== 'calm' && x.type !== 'break') return;   // uit: losse druppels op één plek
       (an.beats || []).forEach((t, i) => { if(t < x.t0 || t >= x.t1 || rnd() < 0.45) return;
         const z = Math.floor(rnd() * 92), c = SIGS[(i + 2) % SIGS.length][i % 2];
         add('led-x', abs(t), bl * 2.5, {pattern: 'solid', stops: [{p: 0, c}], bright: 40 + Math.round(rnd() * 20), zoneFrom: z, zoneTo: z + 6 + Math.floor(rnd() * 4), fadeIn: 0.05, fadeOut: bl * 2}); }); });
@@ -6079,29 +6089,39 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     const tr = sc.trimOffset || 0, songEnd = sc.start + sc.dur, bl = an.beatLen || 0.5, bl4 = bl * 4, secs = an.sections || [];
     const abs = t => sc.start + t - tr, inSong = t => t > sc.start + 0.3 && t < songEnd - 0.3;
     const add = (lane, st, d, pp) => { if(!inSong(st)) return null; const c = mkLed(lane, st, Math.max(0.05, Math.min(d, songEnd - st)), pp); c.auto = true; cues.push(c); return c; };
-    const SIGS = [['#FF2D7A', '#7B4DFF'], ['#00C9E0', '#7B4DFF'], ['#FF8A00', '#FF2D7A'], ['#00D68F', '#00C9E0'], ['#7B4DFF', '#FF8A00']];
+    const SIGS = [['#FF2D7A', '#7B4DFF'], ['#00C9E0', '#7B4DFF'], ['#FF8A00', '#FF2D7A'], ['#00D68F', '#00C9E0'], ['#7B4DFF', '#2FA8FF']];   // buurkleuren: passen bij elkaar
     const sig = SIGS[strSeed(String(sc.songId)) % SIGS.length];
     // ===== ✨ GROTE MOMENTEN: de nieuwe animaties krijgen het hele plafond, fel en lang genoeg om ze echt te zien =====
     { const FULL = ['halves', 'stairs', 'fillboth', 'zigzag', 'stack', 'pulseout', 'split'], RUN = ['sparkrun', 'comets3', 'orbit', 'drip', 'pingpong', 'split'];
-      const CALM = ['aurora', 'lava', 'starfield', 'fireflies'];
+      const CALM = ['aurora', 'lava'];   // alleen wat de hele strip vult
       const PAIRS = [['#FF2D7A', '#00C9E0'], ['#7B4DFF', '#FFD000'], ['#FF8A00', '#00D68F'], ['#00C9E0', '#FF00C8'], ['#FF0040', '#7B4DFF'], ['#00FF60', '#FF8A00']];
       let bi = strSeed(String(sc.songId)) % 7, ri = bi, ci = 0, pi = 0;
+      // kleuren die BIJ ELKAAR passen: neem de kleur die de achtergrond op dat moment al heeft, plus een buurkleur (± 30°)
+      const hx = h => { const c = hsvToRgb(((h % 1) + 1) % 1, 1, 1); return rgbToHex(c[0], c[1], c[2]); };
+      const baseHue = (a, b) => { let x = 0, y = 0;
+        cues.forEach(c => { if(!isLedLane(c) || c.showcase || c.start >= b || c.start + c.dur <= a) return;
+          const cols = c.pattern === 'paint' ? (c.pix || []).filter(q => q && q.toUpperCase() !== PAINT_OFF) : (c.stops || []).map(q => q.c);
+          const w = Math.min(b, c.start + c.dur) - Math.max(a, c.start);
+          cols.slice(0, 8).forEach(q => { const v = rgbToHsv(...hexToRgb(q)); if(v[1] < 0.3) return; x += Math.cos(v[0] * 2 * Math.PI) * w; y += Math.sin(v[0] * 2 * Math.PI) * w; }); });
+        return (x || y) ? (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1 : rgbToHsv(...hexToRgb(sig[0]))[0]; };
+      const pairAt = (a, b, k) => { const h = baseHue(a, b), d = k % 2 ? -0.08 : 0.08; return [hx(h), hx(h + d)]; };
       const show = (lane, st, d, anim, cols, br, sp) => { const c = add(lane, st, d, {pattern: 'paint', anim, pix: pixHue(cols), speed: sp, bright: br, fadeIn: 0.08, fadeOut: Math.min(0.4, d * 0.15)}); if(c) c.showcase = true; return c; };
       secs.forEach((x, k) => { const a = abs(x.t0), b = abs(x.t1), L = b - a; if(L < bl4) return;
-        const P = PAIRS[pi++ % PAIRS.length];
+        const P = pairAt(a, b, pi++);
         if(x.type === 'build'){ const d = Math.min(L, bl4 * 4); show('led-fx', b - d, d, 'build', [P[0], P[1], P[0]], 90, 50); return; }   // laatste 4 maten voor de drop   // opbouw: steeds sneller flitsen
         if(x.type === 'calm' || x.type === 'break'){ show('led-strip', a, L, CALM[ci++ % CALM.length], [P[0], P[1], P[0], P[1]], 40, 35); return; }   // rustig: het hele plafond leeft
         if(x.type === 'drop') show('led-fx', a + bl * 0.02, bl * 2, 'lightning', [P[1], P[0]], 100, 60);        // bliksem bij de start van de drop
         const every = x.type === 'drop' ? bl4 * 4 : bl4 * 8, len = x.type === 'mid' ? bl4 : bl4 * 2, from = x.type === 'drop' ? bl4 * 2 : bl4 * 4;
+        if(x.type !== 'drop') return;   // alleen animaties die de HELE strip vullen (geen losse lichtjes met de rest zwart)
         for(let t = a + from; t < b - len * 0.8; t += every){
-          const an2 = x.type === 'drop' ? FULL[bi++ % FULL.length] : RUN[ri++ % RUN.length], Q = PAIRS[(pi + bi + ri) % PAIRS.length];
+          const an2 = FULL[bi++ % FULL.length], Q = pairAt(t, t + len, bi);
           show('led-x', t, Math.min(len, b - t), an2, [Q[0], Q[1], Q[0], Q[1]], x.type === 'mid' ? 85 : 95, x.type === 'drop' ? 55 : 45); }
       });
       // tijdens een groot moment: de andere achtergrondlagen zwak, zodat je de animatie echt ziet (beat-flitsen blijven erboven)
       const wins = cues.filter(c => c.showcase && c.anim !== 'lightning').map(c => [c.start, c.start + c.dur]);
       cues.forEach(c => { if(!isLedLane(c) || c.showcase) return;
         if(!wins.some(([w0, w1]) => c.start < w1 && c.start + c.dur > w0)) return;
-        if(!COVER_LANES.has(c.lane)){ c.bright = Math.max(3, Math.round((c.bright || 100) * 0.12)); return; }
+        if(!COVER_LANES.has(c.lane)){ c.bright = Math.max(10, Math.round((c.bright || 100) * 0.5)); return; }   // half zo fel, nooit zwart
         // beat-flits tijdens een groot moment: een felle puls in het midden (de rest van het plafond blijft voor de animatie)
         if(c.pattern === 'paint'){ const col = (c.pix || [])[Math.floor((c.pix || []).length / 2)] || sig[0]; c.pattern = 'solid'; c.stops = [{p: 0, c: col}]; delete c.anim; delete c.pix; }
         c.zoneFrom = 36; c.zoneTo = 64; c.bright = Math.max(c.bright || 0, 95); c.dur = Math.min(c.dur, Math.max(0.08, bl * 0.3)); c.fadeIn = 0; c.fadeOut = 0.03; }); }
@@ -6144,7 +6164,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       for(let i = 0; i < songCues.length; i++){
         const song = songById(songCues[i].songId);
         if(!song || !audioBuffers[song.id] || analysisCache.has(song.id)) continue;
-        setAutoStatus('Muziek beluisteren… ' + (i + 1) + '/' + songCues.length + ': ' + song.name);
+        if(!envCache.has(song.id)) setAutoStatus('Muziek beluisteren… ' + (i + 1) + '/' + songCues.length + ': ' + song.name);
         await yieldUI();
         await analyseSong(song);
       }
@@ -6441,7 +6461,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       }else{ currentCartridge.autoSeed = (currentCartridge.autoSeed || 1) + 1; await runAuto(); toast('Ander palet gekozen'); }
     });
     $('autoRedo').addEventListener('click', async () => { panel.remove(); const sets = await askAutoSettings(currentCartridge, true); if(!sets){ openAutoPanel(); return; }
-      if(!sets.keep){ const {keep, ...o} = sets; Object.assign(currentCartridge, o); } await runAuto({reanalyse: true}); openAutoPanel(); });
+      if(!sets.keep){ const {keep, ...o} = sets; Object.assign(currentCartridge, o); } await runAuto(); openAutoPanel(); });   // opnieuw maken: niet opnieuw luisteren
     $('autoOff').addEventListener('click', () => {
       currentCartridge.cues.forEach(c => { delete c.auto; });
       currentCartridge.autoMode = false; updateAutoBtn(); pushHistory(); renderCues(); openAutoPanel();
@@ -7348,7 +7368,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   }
 
   // Instellingen één keer kiezen voor alle liedjes die je tegelijk toevoegt
-  const libBatchOpts = {autoLevel: 1, autoSens: 2, autoColorMode: 'muziek', autoPulse: 2, autoLayout: 'midden', autoLead: true, safeLight: false};
+  const libBatchOpts = {autoLevel: 1, autoSens: 2, autoColorMode: 'muziek', autoPulse: 2, autoLayout: 'midden', autoLead: false, safeLight: false};
   function libBatchSettings(files){
     const old = $('libxSet'); if(old) old.remove();
     const o = libBatchOpts, folders = libFolders(), cur = lib.folder === '*' ? '' : lib.folder;
@@ -7521,7 +7541,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         if(!Object.values(audioBuffers).length) continue;
         if(!sets.keep){ const {keep, ...o} = sets; Object.assign(currentCartridge, o); }
         currentCartridge.autoMode = true;
-        if(await runAuto({reanalyse: true})){ await saveCartridgeToStorage(currentCartridge); done++; }
+        if(await runAuto()){ await saveCartridgeToStorage(currentCartridge); done++; }
       }
     }finally{
       lib.busy = false; libProgress(null); await libReload(); refreshLibrary();
@@ -7592,7 +7612,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v83';
+  const EDITOR_VERSION = 'v84';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
