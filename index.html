@@ -5820,7 +5820,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     document.body.appendChild(m);
     m.addEventListener('click', async e => { if(e.target === m || e.target.closest('[data-x]')){ m.remove(); return; }
       const b = e.target.closest('[data-k]'); if(!b) return; const T = AUTO_TEMPLATES[b.dataset.k]; m.remove();
-      Object.assign(currentCartridge, {autoStyle: T.style, autoWheel: T.wheel, autoDensity: T.dens}); currentCartridge.autoMode = true; await runAuto(); toast('Sjabloon: ' + T.name); });
+      const sets = await askAutoSettings(Object.assign({}, currentCartridge, {autoStyle: T.style, autoWheel: T.wheel, autoDensity: T.dens}), true, {title: 'Sjabloon ' + T.name + ': kies je instellingen', go: '⚡ Maak mijn show'});
+      if(!sets) return; applyAutoSettings(currentCartridge, sets); currentCartridge.autoMode = true; await runAuto(); toast('Sjabloon: ' + T.name); });
   }
   const AUTO_PALETTES = {
     harmonie:      {name: '🎨 Harmonie', c: ['groen', 'roze', 'oranje', 'cyaan', 'paars', 'geel', 'rood', 'groen', 'roze', 'cyaan']},
@@ -6063,7 +6064,13 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     if(drop.size) for(let i = cues.length - 1; i >= 0; i--) if(drop.has(cues[i])) cues.splice(i, 1);
     return run.length - drop.size;
   }
+  // STANDAARD = HET ALLERGEKSTE: niets apart, geen veilig licht, alles op het hoogst. Je hoeft niets aan te raken.
+  // (Slingers staan uit: die vallen echt uit het plafond en moet je telkens opnieuw vullen.)
+  const AUTO_DEFAULTS = {autoStyle: 'party', autoWheel: '', autoDensity: 100, autoLevel: 2, autoColorMode: 'muziek', autoPulse: 3, autoSens: 2,
+    autoLayout: 'vol', autoLead: false, safeLight: false, autoWow: true, autoSpace: true, autoSlingers: false};
+  function fillAutoDefaults(c){ Object.entries(AUTO_DEFAULTS).forEach(([k, v]) => { if(c[k] === undefined) c[k] = v; }); return c; }
   async function runAuto(opts = {}){
+    fillAutoDefaults(currentCartridge);
     if(autoBusy) return lastAutoReport;
     autoBusy = true;
     try{
@@ -6353,8 +6360,10 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     if(lastAutoReport && on) renderAutoReport(lastAutoReport);
     $('autoToggle').addEventListener('click', async () => {
       if(currentCartridge.autoMode){ toast('AUTO staat al aan'); return; }
-      $('autoToggle').textContent = '⚡ Bezig…';
-      if(currentCartridge.autoStyle === undefined){ const L = autoLearnBest(); if(L){ Object.assign(currentCartridge, L); toast('🧠 AUTO gebruikt wat jij mooi vindt'); } }
+      panel.remove();
+      const sets = await askAutoSettings(currentCartridge, true, {title: 'AUTO maakt je show: kies je instellingen', go: '⚡ Maak mijn show'});
+      if(!sets){ openAutoPanel(); return; }
+      applyAutoSettings(currentCartridge, sets);
       const rep = await runAuto();
       if(rep){ openAutoPanel(); }
       else $('autoToggle').textContent = '⚡ AUTO aanzetten';
@@ -6388,7 +6397,9 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     segPick('autoColorMode', 'autoColorMode');
     segPick('autoStyle', 'autoStyle');
     $('autoTpl').addEventListener('click', async e => { const b = e.target.closest('button'); if(!b) return; const T = AUTO_TEMPLATES[b.dataset.v];
-      Object.assign(currentCartridge, {autoStyle: T.style, autoWheel: T.wheel, autoDensity: T.dens}); currentCartridge.autoMode = true; await runAuto(); openAutoPanel(); toast('Sjabloon: ' + T.name); });
+      panel.remove();
+      const sets = await askAutoSettings(Object.assign({}, currentCartridge, {autoStyle: T.style, autoWheel: T.wheel, autoDensity: T.dens}), true, {title: 'Sjabloon ' + T.name + ': kies je instellingen', go: '⚡ Maak mijn show'});
+      if(sets){ applyAutoSettings(currentCartridge, sets); currentCartridge.autoMode = true; await runAuto(); toast('Sjabloon: ' + T.name); } openAutoPanel(); });
     segPick('autoWheel', 'autoWheel');
     $('autoDensity').addEventListener('change', async e => { currentCartridge.autoDensity = Number(e.target.value); if(currentCartridge.autoMode) await runAuto(); else pushHistory(); });
     $('autoExtra').addEventListener('click', async e => {
@@ -7285,16 +7296,10 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       <datalist id="libxFolderList">${folders.map(f => `<option value="${escH(f)}">`).join('')}</datalist>
       <label class="libx-lbl">Categorieën (optioneel, met komma's)</label>
       <input id="libxSetTags" class="libx-search" placeholder="bv. kerst, dansen">
-      <label class="libx-lbl">Hoe druk</label>${seg('autoLevel', [[0, 'Rustig'], [1, 'Normaal'], [2, 'Feest']])}
-      <label class="libx-lbl">Gevoeligheid voor de muziek</label>${seg('autoSens', [[0, 'Laag'], [1, 'Midden'], [2, 'Hoog']])}
-      <label class="libx-lbl">Kleuren</label>${seg('autoColorMode', [['muziek', '🌈 Volgen de muziek'], ['kracht', '🔥 Volgen de kracht'], ['palet', '🎨 Palet bij de stijl']])}
-      <label class="libx-lbl">Reageren op geluidjes</label>${seg('autoPulse', [[0, 'Uit'], [1, 'Subtiel'], [2, 'Normaal'], [3, 'Sterk']])}
-      <label class="libx-lbl">Plaats van de beats</label>${seg('autoLayout', [['midden', 'Midden'], ['spiegel', 'Gespiegeld'], ['vol', 'Volle strip']])}
-      <label class="libx-lbl">Zang apart tonen (blauw)</label>${seg('autoLead', [[true, 'Aan'], [false, 'Uit']])}
-      <label class="libx-lbl">Veilig licht (geen flitsen/stroboscoop)</label>${seg('safeLight', [[false, 'Uit'], [true, 'Aan']])}
+      <div class="libx-dim" style="margin-top:10px">Daarna kies je de AUTO-instellingen (staan al op het spectaculairst).</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
         <button type="button" class="libx-btn ghost" id="libxSetCancel">Annuleren</button>
-        <button type="button" class="libx-btn primary" id="libxSetGo">⚡ Maak ${files.length} show${files.length === 1 ? '' : 's'}</button></div></div>`;
+        <button type="button" class="libx-btn primary" id="libxSetGo">Verder ›</button></div></div>`;
     document.body.appendChild(d);
     d.addEventListener('click', e => {
       const b = e.target.closest('.libx-seg button'); if(!b) return;
@@ -7308,7 +7313,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       const tags = [...new Set($('libxSetTags').value.split(',').map(s => s.trim()).filter(Boolean))];
       if(folder) libSaveFolders(libFolders().concat([folder]));
       d.remove();
-      libBatchCreate(files, {folder, tags, settings: Object.assign({}, o)});
+      askAutoSettings(null, true, {title: '⚡ ' + files.length + ' liedje' + (files.length === 1 ? '' : 's') + ' → shows: kies je instellingen', go: '⚡ Maak ' + files.length + ' show' + (files.length === 1 ? '' : 's')})
+        .then(sets => { if(!sets) return; const {keep, ...st} = sets; libBatchCreate(files, {folder, tags, settings: st}); });
     };
   }
 
@@ -7350,6 +7356,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   }
 
   // AUTO opnieuw laten maken voor gekozen shows (bv. na een nieuwe versie van de editor)
+  function applyAutoSettings(cart, sets){ if(!sets) return; const {keep, ...o} = sets; if(!keep) Object.assign(cart, o); }
   // 👍/👎 leren: welke instellingen vind je mooi?
   const LEARN_KEYS = ['autoStyle', 'autoWheel', 'autoDensity', 'autoLevel', 'autoColorMode', 'autoPulse', 'autoSens', 'autoLayout', 'autoWow'];
   function autoLearnRecord(c){ try{ const L = JSON.parse(localStorage.getItem('rigLearn') || '[]').filter(x => x.id !== c.id); const st = {}; LEARN_KEYS.forEach(k => { if(c[k] !== undefined) st[k] = c[k]; });
@@ -7392,14 +7399,15 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     toast('🎬 Filmpje gedownload', 5000);
   }
   // Instellingen kiezen vóór AUTO opnieuw maakt (zelfde keuzes als in het AUTO-venster)
-  function askAutoSettings(base, single){
+  function askAutoSettings(base, single, ui){
+    ui = ui || {};
     return new Promise(resolve => {
-      const b = base || {}, st = {keep: !single, autoStyle: b.autoStyle || 'eigen', autoWheel: b.autoWheel || '', autoDensity: b.autoDensity === undefined ? 50 : b.autoDensity,
-        autoLevel: b.autoLevel === undefined ? 1 : b.autoLevel, autoColorMode: b.autoColorMode || 'muziek', autoPulse: b.autoPulse === undefined ? 2 : b.autoPulse,
-        autoSens: b.autoSens === undefined ? 2 : b.autoSens, autoLayout: b.autoLayout || 'midden', autoLead: b.autoLead !== false, safeLight: !!b.safeLight};
+      const b = fillAutoDefaults(Object.assign({}, base || {})), st = {keep: !single, autoStyle: b.autoStyle, autoWheel: b.autoWheel, autoDensity: b.autoDensity,
+        autoLevel: b.autoLevel, autoColorMode: b.autoColorMode, autoPulse: b.autoPulse, autoSens: b.autoSens, autoLayout: b.autoLayout, autoLead: !!b.autoLead, safeLight: !!b.safeLight,
+        autoWow: !!b.autoWow, autoSpace: !!b.autoSpace, autoSlingers: !!b.autoSlingers};
       const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(o => `<button type="button" data-v="${o[0]}" class="${String(st[key]) === String(o[0]) ? 'sel' : ''}">${o[1]}</button>`).join('')}</div>`;
       const m = document.createElement('div'); m.className = 'rig-modal'; m.id = 'reautoDlg';
-      m.innerHTML = `<div class="rig-card auto-card"><div class="rig-card-head"><div><div class="rig-kicker">AUTO</div><h3>Opnieuw maken: kies je instellingen</h3></div><span class="close-x" data-x>✕</span></div>
+      m.innerHTML = `<div class="rig-card auto-card"><div class="rig-card-head"><div><div class="rig-kicker">AUTO</div><h3>${ui.title || 'Opnieuw maken: kies je instellingen'}</h3></div><span class="close-x" data-x>✕</span></div>
         <label class="safe-toggle" style="${single ? 'display:none' : ''}"><input type="checkbox" id="raKeep" ${single ? '' : 'checked'}> Elke show houdt zijn eigen instellingen (alleen opnieuw beluisteren)</label>
         <div id="raSets" style="${single ? '' : 'opacity:.45;pointer-events:none'}">
         <div class="auto-level"><span>Stijl</span>${seg('autoStyle', [['eigen','Zoals hieronder'],['auto','🧠 Auto']].concat(Object.entries(AUTO_STYLES).map(([k, v]) => [k, v.name])))}</div>
@@ -7412,8 +7420,12 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         <div class="auto-level"><span>Opstelling</span>${seg('autoLayout', [['midden','Beats in het midden'],['spiegel','Gespiegeld'],['vol','Volle strip']])}
           <label class="safe-toggle"><input type="checkbox" id="raLead" ${st.autoLead ? 'checked' : ''}> 🎤 Lead apart</label>
           <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSafe" ${st.safeLight ? 'checked' : ''}> 🛡 Veilig licht</label></div>
+        <div class="auto-level"><span>Extra</span><label class="safe-toggle"><input type="checkbox" id="raWow" ${st.autoWow ? 'checked' : ''}> 💥 WOW-drops</label>
+          <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSpace" ${st.autoSpace ? 'checked' : ''}> 🔊 3D-geluid</label>
+          <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSling" ${st.autoSlingers ? 'checked' : ''}> 🎉 Slingers</label></div>
+        <div class="led-cap" style="margin-top:6px">Alles staat al op het spectaculairst. Je kan gewoon op de knop drukken.</div>
         </div>
-        <div class="auto-actions"><button type="button" class="inspector-mini-btn" data-x>Annuleren</button><button type="button" class="auto-big on" id="raGo">⚡ Opnieuw maken</button></div></div>`;
+        <div class="auto-actions"><button type="button" class="inspector-mini-btn" data-x>Annuleren</button><button type="button" class="auto-big on" id="raGo">${ui.go || '⚡ Opnieuw maken'}</button></div></div>`;
       document.body.appendChild(m);
       const done = v => { m.remove(); resolve(v); };
       m.querySelectorAll('[data-x]').forEach(x => x.addEventListener('click', () => done(null)));
@@ -7422,7 +7434,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       m.querySelectorAll('.seg[data-key]').forEach(g => g.addEventListener('click', e => { const bt = e.target.closest('button'); if(!bt) return;
         g.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === bt)); const k = g.dataset.key, v = bt.dataset.v;
         st[k] = (k === 'autoLevel' || k === 'autoPulse' || k === 'autoSens') ? +v : v; }));
-      m.querySelector('#raGo').addEventListener('click', () => { st.autoDensity = +m.querySelector('#raDens').value; st.autoLead = m.querySelector('#raLead').checked; st.safeLight = m.querySelector('#raSafe').checked; done(st); });
+      m.querySelector('#raGo').addEventListener('click', () => { st.autoDensity = +m.querySelector('#raDens').value; st.autoLead = m.querySelector('#raLead').checked; st.safeLight = m.querySelector('#raSafe').checked; st.autoWow = m.querySelector('#raWow').checked; st.autoSpace = m.querySelector('#raSpace').checked; st.autoSlingers = m.querySelector('#raSling').checked; done(st); });
     });
   }
 
@@ -7497,7 +7509,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v78';
+  const EDITOR_VERSION = 'v79';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -7652,6 +7664,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     const old = await libGet('wekker-show');
     const cart = blankCartridge(); cart.id = 'wekker-show'; cart.title = 'Wekker'; cart.artist = '⏰'; cart.folder = 'Wekker';
     if(old) ['autoLevel', 'autoSens', 'autoColorMode', 'autoPulse', 'safeLight'].forEach(k => { if(old[k] !== undefined) cart[k] = old[k]; });
+    Object.assign(cart, {autoStyle: 'chill', autoLevel: 0, autoDensity: 20, autoPulse: 1, autoWow: false, autoSpace: false, autoSlingers: false, autoLead: false});   // wekker: rustig, niet het gekste
     libResetEditorTo(cart);
     await addSongFromFile(file);
     const sc = currentCartridge.cues.find(c => c.lane === 'song');
