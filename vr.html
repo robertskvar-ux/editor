@@ -36,7 +36,7 @@
 <body>
 <div id="start"><div class="card">
   <h1>🥽 RIG VR</h1>
-  <div class="ver">versie v86</div>
+  <div class="ver">versie v87</div>
 
   <div id="step1">
     <div>Klik op je laptop op <b>🥽 Verbind met Quest</b> en typ de code:</div>
@@ -359,13 +359,20 @@
   // (De RIG doet exact hetzelfde: zie renderLeds in rig_player.ino.)
   const COVER_LANES = new Set(['led-hits', 'led-fx']);
   function ledFrame(cues, t, N){
-    const buf = new Float32Array(N * 3), tops = [];
-    cues.forEach(c => { normalizeLed(c); if(COVER_LANES.has(c.lane)) tops.push(c); else ledRenderCue(c, t - c.start, N, buf); });
+    const buf = new Float32Array(N * 3), tops = [], unders = [];
+    cues.forEach(c => { if(!autoBusy) normalizeLed(c); if(c.under) unders.push(c); else if(COVER_LANES.has(c.lane)) tops.push(c); else ledRenderCue(c, t - c.start, N, buf); });
     if(tops.length){
       const tmp = new Float32Array(N * 3);
       tops.forEach(c => { tmp.fill(0); ledRenderCue(c, t - c.start, N, tmp);
         for(let j = 0; j < N; j++){ const i = j * 3, v = Math.max(tmp[i], tmp[i + 1], tmp[i + 2]); if(v <= 0) continue;
           const bv = Math.max(buf[i], buf[i + 1], buf[i + 2]), a = Math.min(1, v / Math.max(25, 0.5 * bv)); buf[i] = buf[i] * (1 - a) + tmp[i]; buf[i + 1] = buf[i + 1] * (1 - a) + tmp[i + 1]; buf[i + 2] = buf[i + 2] * (1 - a) + tmp[i + 2]; } });
+    }
+    if(unders.length){                       // ONDERGROND: gloed die alleen de donkere plekjes opvult (nooit wit, zelfde als de RIG)
+      const tmp = new Float32Array(N * 3); unders.forEach(c => ledRenderCue(c, t - c.start, N, tmp));
+      for(let j = 0; j < N; j++){ const i = j * 3, bv = Math.max(buf[i], buf[i + 1], buf[i + 2]), u = Math.max(0, 1 - bv / 60);
+        const bm = Math.min(buf[i], buf[i + 1], buf[i + 2]), uv = Math.max(tmp[i], tmp[i + 1], tmp[i + 2]) * u;
+        if(bv > 8 && bv - bm > 0.3 * bv){ const nv = bv + uv, d = bv - bm; for(let q = 0; q < 3; q++) buf[i + q] = (buf[i + q] - bm) / d * nv; }   // er brandt al een kleur: die kleur, vol en feller (geen mengen = nooit wit)
+        else for(let q = 0; q < 3; q++) buf[i + q] = bv > 8 ? tmp[i + q] * u + buf[i + q] * 0.2 : tmp[i + q] * u + buf[i + q]; }
     }
     return buf;
   }

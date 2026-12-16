@@ -3513,13 +3513,20 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   // (De RIG doet exact hetzelfde: zie renderLeds in rig_player.ino.)
   const COVER_LANES = new Set(['led-hits', 'led-fx']);
   function ledFrame(cues, t, N){
-    const buf = new Float32Array(N * 3), tops = [];
-    cues.forEach(c => { normalizeLed(c); if(COVER_LANES.has(c.lane)) tops.push(c); else ledRenderCue(c, t - c.start, N, buf); });
+    const buf = new Float32Array(N * 3), tops = [], unders = [];
+    cues.forEach(c => { if(!autoBusy) normalizeLed(c); if(c.under) unders.push(c); else if(COVER_LANES.has(c.lane)) tops.push(c); else ledRenderCue(c, t - c.start, N, buf); });
     if(tops.length){
       const tmp = new Float32Array(N * 3);
       tops.forEach(c => { tmp.fill(0); ledRenderCue(c, t - c.start, N, tmp);
         for(let j = 0; j < N; j++){ const i = j * 3, v = Math.max(tmp[i], tmp[i + 1], tmp[i + 2]); if(v <= 0) continue;
           const bv = Math.max(buf[i], buf[i + 1], buf[i + 2]), a = Math.min(1, v / Math.max(25, 0.5 * bv)); buf[i] = buf[i] * (1 - a) + tmp[i]; buf[i + 1] = buf[i + 1] * (1 - a) + tmp[i + 1]; buf[i + 2] = buf[i + 2] * (1 - a) + tmp[i + 2]; } });
+    }
+    if(unders.length){                       // ONDERGROND: gloed die alleen de donkere plekjes opvult (nooit wit, zelfde als de RIG)
+      const tmp = new Float32Array(N * 3); unders.forEach(c => ledRenderCue(c, t - c.start, N, tmp));
+      for(let j = 0; j < N; j++){ const i = j * 3, bv = Math.max(buf[i], buf[i + 1], buf[i + 2]), u = Math.max(0, 1 - bv / 60);
+        const bm = Math.min(buf[i], buf[i + 1], buf[i + 2]), uv = Math.max(tmp[i], tmp[i + 1], tmp[i + 2]) * u;
+        if(bv > 8 && bv - bm > 0.3 * bv){ const nv = bv + uv, d = bv - bm; for(let q = 0; q < 3; q++) buf[i + q] = (buf[i + q] - bm) / d * nv; }   // er brandt al een kleur: die kleur, vol en feller (geen mengen = nooit wit)
+        else for(let q = 0; q < 3; q++) buf[i + q] = bv > 8 ? tmp[i + q] * u + buf[i + q] * 0.2 : tmp[i + q] * u + buf[i + q]; }
     }
     return buf;
   }
@@ -4512,16 +4519,17 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       analysisCache.set(song.id, an);
       return an;
     }
-    const E = {
-      low:  await anBand(buf, [['lowpass', 140], ['lowpass', 140]]),          // kick + bas
-      mid:  await anBand(buf, [['highpass', 250], ['lowpass', 2500]]),        // snare, stem, gitaar
-      high: await anBand(buf, [['highpass', 5000]]),                          // hi-hats, cymbals
-      full: await anBand(buf, []),                                            // totale luidheid
-      // voor de lead (zang/melodie): midden van het stereobeeld, stemgebied, laag en hoog apart
-      leadLo: await anBand(buf, [['highpass', 300], ['lowpass', 1000]]),
-      leadHi: await anBand(buf, [['highpass', 1000], ['lowpass', 3500]]),
-      side:   await anBand(buf, [['highpass', 200], ['lowpass', 6000]], true)
-    };
+    // alle 7 luister-banden TEGELIJK (multitasken): veel sneller dan één voor één
+    const [low, mid, high, full, leadLo, leadHi, side] = await Promise.all([
+      anBand(buf, [['lowpass', 140], ['lowpass', 140]]),          // kick + bas
+      anBand(buf, [['highpass', 250], ['lowpass', 2500]]),        // snare, stem, gitaar
+      anBand(buf, [['highpass', 5000]]),                          // hi-hats, cymbals
+      anBand(buf, []),                                            // totale luidheid
+      anBand(buf, [['highpass', 300], ['lowpass', 1000]]),        // lead (zang/melodie): stemgebied laag
+      anBand(buf, [['highpass', 1000], ['lowpass', 3500]]),       //                      en hoog
+      anBand(buf, [['highpass', 200], ['lowpass', 6000]], true)   // zijkanten van het stereobeeld
+    ]);
+    const E = {low, mid, high, full, leadLo, leadHi, side};
     envCache.set(song.id, E); envSave(envKey(song, buf), E);
     const an = analyseEnvelopes(E, buf.duration, ed && ed.bpm);
     an.lead = anLead(E);
@@ -5642,7 +5650,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     for(let round = 0; round < 5; round++){
       const list = cues.slice().sort((a, b) => a.start - b.start);
       let t0 = list[0].start, t1 = 0; list.forEach(c => { t1 = Math.max(t1, c.start + c.dur); });
-      let fixes = 0, k = 0, wi = 0; const act = [];
+      let fixes = 0, k = 0, wi = 0; const act = [], touched = new Set();
       for(let t = t0; t < t1; t += STEP){
         if(wins){ while(wi < wins.length && wins[wi][1] < t) wi++; if(wi >= wins.length) break; if(t < wins[wi][0]) t = wins[wi][0]; }
         while(k < list.length && list[k].start <= t){ act.push(list[k]); k++; }
@@ -5658,7 +5666,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         const top = parts[0], topHsv = rgbToHsv(Math.min(255, top.r / bad.length), Math.min(255, top.g / bad.length), Math.min(255, top.b / bad.length));
         if(parts.length === 1 || topHsv[1] < 0.5){
           // één blok maakt zelf wit (bv. een verloop of fonkel): maak al zijn kleuren één familie
-          nwRecolour(top.c, top.c._nwHue !== undefined ? top.c._nwHue : hueAt(top.c.start), 0.05); top.c._nwHue = hueAt(top.c.start); fixes++;
+          nwRecolour(top.c, top.c._nwHue !== undefined ? top.c._nwHue : hueAt(top.c.start), 0.05); top.c._nwHue = hueAt(top.c.start); fixes++; touched.add(top.c);
           if(parts.length === 1) continue;
         }
         const hue = topHsv[1] >= 0.5 ? topHsv[0] : hueAt(top.c.start);
@@ -5667,10 +5675,14 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           if(x.s < top.s * 0.08) continue;
           if(round < 3 && x.c._nwHue !== undefined && nwHueDist(x.c._nwHue, hue) > 0.08){ x.c.bright = Math.max(5, Math.round(x.c.bright * 0.55)); }   // al eens herkleurd: dimmen
           else { nwRecolour(x.c, hue, 0.04); x.c._nwHue = hue; }
-          fixes++;
+          fixes++; touched.add(x.c);
         }
       }
       if(!fixes) break;
+      // volgende ronde: alleen nakijken rond de blokken die net veranderd zijn (veel sneller, zelfde resultaat)
+      const w2 = [...touched].map(c => [c.start - 0.05, c.start + c.dur + 0.05]).sort((a, b) => a[0] - b[0]), m2 = [];
+      w2.forEach(w => { const l = m2[m2.length - 1]; if(l && w[0] <= l[1]) l[1] = Math.max(l[1], w[1]); else m2.push(w.slice()); });
+      wins = m2;
     }
     cues.forEach(c => { delete c._nwHue; });
   }
@@ -6050,6 +6062,57 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     return out;
   }
   // ✨ GROTE MOMENTEN: na de wit-controle, zodat hun kleuren fel en tegengesteld blijven (ze kunnen geen wit geven: alles eronder gaat uit)
+  // 🎤 ALS HET BESTE CONCERT: zolang er muziek is, leeft de HELE strip. Twee regels, als laatste stap:
+  //  1. geen licht dat stil blijft staan: lange stilstaande blokken worden een traag bewegend verloop
+  //  2. waar een deel van de strip donker valt terwijl er muziek is, komt er een bewegende gloed onder (in de kleuren van dat moment)
+  function concertFill(cues, an, sc){
+    const tr = sc.trimOffset || 0, a0 = sc.start, a1 = sc.start + sc.dur, bl = an.beatLen || 0.5, bl4 = bl * 4, secs = an.sections || [];
+    const led = () => cues.filter(c => isLedLane(c) && c.start < a1 && c.start + c.dur > a0);
+    // 1. stilstaand -> bewegend
+    led().forEach(c => { if(c.showcase || COVER_LANES.has(c.lane) || c.dur < bl4 * 1.5) return;
+      if(c.pattern === 'solid' || c.pattern === 'gradient'){
+        if(c.pattern === 'solid' && c.stops && c.stops[0]){ const v = rgbToHsv(...hexToRgb(c.stops[0].c)), o = hsvToRgb((v[0] + 0.07) % 1, Math.max(0.85, v[1]), v[2]);
+          c.stops = [{p: 0, c: c.stops[0].c}, {p: 1, c: rgbToHex(o[0], o[1], o[2])}]; }
+        c.pattern = 'scroll'; c.speed = Math.max(c.speed || 0, 18); }
+      else if(c.pattern === 'paint' && (!c.anim || c.anim === 'none')) { c.anim = 'flowhue'; c.speed = Math.max(c.speed || 0, 25); } });
+    // 2. donkere stukken opvullen
+    const all = led(), N = 50, STEP = 0.125;
+    const audibleAt = t => { if(!an.audible) return true; const q = Math.floor((t - a0 + tr) / 0.25); return q >= 0 && q < an.audible.length ? !!an.audible[q] : false; };
+    const marks = [];
+    for(let t = a0 + 0.3; t < a1 - 0.3; t += STEP){
+      if(!audibleAt(t)) { marks.push(0); continue; }
+      const act = all.filter(c => t >= c.start && t < c.start + c.dur); let dark = 0;
+      const b = act.length ? ledFrame(act, t, N) : null;
+      for(let j = 0; j < N; j++){ const m = b ? Math.max(b[j * 3], b[j * 3 + 1], b[j * 3 + 2]) : 0; if(m < 30) dark++; }
+      marks.push(dark >= N * 0.2 ? 1 : 0);
+    }
+    const runs = []; let r0 = -1, gap = 0;
+    marks.forEach((m, k) => { if(m){ if(r0 < 0) r0 = k; gap = 0; } else if(r0 >= 0 && ++gap > 6){ runs.push([r0, k - gap]); r0 = -1; gap = 0; } });
+    if(r0 >= 0) runs.push([r0, marks.length - 1]);
+    const hx = h => { const c = hsvToRgb(((h % 1) + 1) % 1, 1, 1); return rgbToHex(c[0], c[1], c[2]); };
+    const hueAround = (a, b) => { let x = 0, y = 0;
+      all.forEach(c => { if(c.start >= b || c.start + c.dur <= a) return; const w = (Math.min(b, c.start + c.dur) - Math.max(a, c.start));
+        const cols = c.pattern === 'paint' ? (c.pix || []).filter(q => q && q.toUpperCase() !== PAINT_OFF) : (c.stops || []).map(q => q.c);
+        cols.slice(0, 8).forEach(q => { const v = rgbToHsv(...hexToRgb(q)); if(v[1] < 0.3) return; x += Math.cos(v[0] * 2 * Math.PI) * w; y += Math.sin(v[0] * 2 * Math.PI) * w; }); });
+      return (x || y) ? (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1 : 0.9; };
+    const beds = [];
+    runs.forEach(([k0, k1], n) => {
+      const s0 = a0 + 0.3 + k0 * STEP - 0.3, s1 = Math.min(a1 - 0.1, a0 + 0.3 + (k1 + 1) * STEP + 0.3);
+      // per 2 maten een nieuw stukje: andere richting en een iets verschoven kleur (nooit hetzelfde beeld)
+      for(let t = s0, i = 0; t < s1 - 0.2; t += bl4 * 2, i++){
+        const e = Math.min(s1, t + bl4 * 2 + 0.3), mid = (t + e) / 2;
+        const sec = secs.find(x => mid - a0 + tr >= x.t0 && mid - a0 + tr < x.t1) || {type: 'mid'};
+        const scw = all.find(c => c.showcase && c._scH && c.start < e && c.start + c.dur > t);   // tijdens een groot moment: zelfde kleur als die animatie (nooit wit)
+        const h = (scw ? scw._scH[0] : hueAround(t, e)) + (i % 2 ? 0.05 : -0.05);
+        const br = scw ? 35 : sec.type === 'drop' ? 55 : sec.type === 'calm' || sec.type === 'break' ? 32 : 42;   // vult alleen de donkere plekjes, dus mag gerust zichtbaar
+        const sp = sec.type === 'drop' ? 45 : sec.type === 'calm' || sec.type === 'break' ? 14 : 26;
+        const c = mkLed('led-strip', t, e - t, {pattern: 'scroll', stops: [{p: 0, c: hx(h - 0.06)}, {p: 0.5, c: hx(h)}, {p: 1, c: hx(h + 0.06)}],
+          speed: sp, bright: br, react: 100, reverse: (n + i) % 2 === 1, fadeIn: Math.min(0.3, (e - t) / 4), fadeOut: Math.min(0.3, (e - t) / 4)});   // react: de gloed klopt mee met elke tel
+        c.auto = true; c.bed = true; c.under = true; cues.push(c); beds.push(c);
+      }
+    });
+    // geen extra wit-controle: de gloed heeft de kleur van wat er al brandt en blijft zacht
+  }
   function addShowcase(cues, an, sc){
     const tr = sc.trimOffset || 0, songEnd = sc.start + sc.dur, bl = an.beatLen || 0.5, bl4 = bl * 4, secs = an.sections || [];
     const abs = t => sc.start + t - tr, inSong = t => t > sc.start + 0.3 && t < songEnd - 0.3;
@@ -6074,13 +6137,13 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       secs.forEach((x, k) => { const a = abs(x.t0), b = abs(x.t1), L = b - a; if(L < bl4) return;
         const P = pairAt(a, b, pi++);
         if(x.type === 'build'){ const d = Math.min(L, bl4 * 4); show('led-fx', b - d, d, 'build', [P[0], P[1], P[0]], 90, 50); return; }   // laatste 4 maten voor de drop   // opbouw: steeds sneller flitsen
-        if(x.type === 'calm' || x.type === 'break'){ show('led-strip', a, L, CALM[ci++ % CALM.length], [P[0], P[1], P[0], P[1]], 40, 35); return; }   // rustig: het hele plafond leeft
+        if(x.type === 'calm' || x.type === 'break'){ show('led-strip', a, L, CALM[ci++ % CALM.length], [P[0], P[1], P[0], P[1]], 70, 40); return; }   // rustig: het hele plafond leeft
         if(x.type === 'drop') show('led-fx', a + bl * 0.02, bl * 2, 'lightning', [P[1], P[0]], 100, 60);        // bliksem bij de start van de drop
         const every = x.type === 'drop' ? bl4 * 4 : bl4 * 8, len = x.type === 'mid' ? bl4 : bl4 * 2, from = x.type === 'drop' ? bl4 * 2 : bl4 * 4;
-        if(x.type !== 'drop') return;   // alleen animaties die de HELE strip vullen (geen losse lichtjes met de rest zwart)
+        if(x.type !== 'drop' && x.type !== 'mid' && x.type !== 'high') return;   // alleen animaties die de HELE strip vullen (geen losse lichtjes met de rest zwart)
         for(let t = a + from; t < b - len * 0.8; t += every){
-          const an2 = FULL[bi++ % FULL.length], Q = pairAt(t, t + len, bi);
-          show('led-x', t, Math.min(len, b - t), an2, [Q[0], Q[1], Q[0], Q[1]], x.type === 'mid' ? 85 : 95, x.type === 'drop' ? 55 : 45); }
+          const an2 = FULL[bi++ % FULL.length], Q = pairAt(t, t + len, bi);   // ook in coupletten: om de 8 maten een groot moment
+          show('led-x', t, Math.min(len, b - t), an2, [Q[0], Q[1], Q[0], Q[1]], x.type === 'mid' ? 95 : 100, x.type === 'drop' ? 55 : 45); }
       });
       // tijdens een groot moment: de andere achtergrondlagen zwak, zodat je de animatie echt ziet (beat-flitsen blijven erboven)
       const wins = cues.filter(c => c.showcase && c.anim !== 'lightning').map(c => [c.start, c.start + c.dur, c._scH]);
@@ -6193,11 +6256,12 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           lead: currentCartridge.autoLead !== false, pulse: PULSE_AMT > 0, wheel: wheel ? wheel.c : null,
           songHue: ((strSeed(sc.songId + ':' + seed) % 41) - 20) + (seed - 1) * 23});
         autoPolishSong(res.cues, an, sc, styleKey, dens, rnd);
-        autoExtras(res.cues, an, sc, rnd, Object.assign(extraOpts, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace, slingers: !!currentCartridge.autoSlingers, rook: rookMode(currentCartridge)}));
+        autoExtras(res.cues, an, sc, rnd, Object.assign(extraOpts, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace, slingers: false, rook: 'uit'}));   // slingers en rook zet je zelf, nooit AUTO
         const nwT = nwSnap(res.cues);
         tameRunners(res.cues, an, sc, rnd);
         noWhite(res.cues.filter(isLedLane), () => 0.85, nwChanged(res.cues, nwT).filter(isLedLane));   // nog eens wit-controle, alleen waar lichtjes verlengd zijn
         addShowcase(res.cues, an, sc);                              // ✨ grote momenten als laatste (fel, eigen kleuren)
+        concertFill(res.cues, an, sc);                              // 🎤 nooit een donker stuk strip zolang er muziek is, nooit stilstaand licht
         res.genre = genre.name; res.styleKey = styleKey;
         // elk geluidje van dit liedje naar de tijdlijn (alleen binnen het blok van het liedje)
         if(PULSE_AMT > 0 && an.pulses){
@@ -6403,7 +6467,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         <div class="auto-level"><span>Rustig ↔ Gek</span>
           <div style="display:flex;align-items:center;gap:10px;flex:1"><span>🌙</span><input type="range" id="autoDensity" min="0" max="100" step="5" value="${currentCartridge.autoDensity === undefined ? 50 : currentCartridge.autoDensity}" style="flex:1"><span>🔥</span></div></div>
         <div class="auto-level"><span>Extra</span>
-          <div class="seg" id="autoExtra"><button type="button" data-v="wow" class="${currentCartridge.autoWow ? 'sel' : ''}" title="Alleen de drops nog groter">💥 WOW-drops</button><button type="button" data-v="space" class="${currentCartridge.autoSpace ? 'sel' : ''}" title="AUTO zet ook 3D-geluid: links/rechts schuiven, pingpong, rondraaien">🔊 3D-geluid</button><button type="button" data-v="slingers" class="${currentCartridge.autoSlingers ? 'sel' : ''}" title="Slingers laten vallen op de grootste drop (1 keer per show)">🎉 Slingers</button><button type="button" data-v="rook" class="${rookMode(currentCartridge) !== 'uit' ? 'sel' : ''}" title="Klik om te wisselen: uit / grootste drop / elke drop / drops + opbouw">💨 Rook: ${(ROOK_MODES.find(m => m[0] === rookMode(currentCartridge)) || ROOK_MODES[3])[1]}</button><button type="button" data-v="surprise">🎁 Verras me</button><button type="button" data-v="learn" title="Neemt de instellingen die je het vaakst 👍 gaf">🧠 Zoals ik het mooi vind</button><button type="button" data-v="up" class="${currentCartridge.rating === 1 ? 'sel' : ''}">👍</button><button type="button" data-v="down" class="${currentCartridge.rating === -1 ? 'sel' : ''}">👎</button><button type="button" data-v="video" title="Filmpje (staand, 9:16) van je show om te delen">🎬 Filmpje voor Insta/TikTok</button></div></div>
+          <div class="seg" id="autoExtra"><button type="button" data-v="wow" class="${currentCartridge.autoWow ? 'sel' : ''}" title="Alleen de drops nog groter">💥 WOW-drops</button><button type="button" data-v="space" class="${currentCartridge.autoSpace ? 'sel' : ''}" title="AUTO zet ook 3D-geluid: links/rechts schuiven, pingpong, rondraaien">🔊 3D-geluid</button><button type="button" data-v="surprise">🎁 Verras me</button><button type="button" data-v="learn" title="Neemt de instellingen die je het vaakst 👍 gaf">🧠 Zoals ik het mooi vind</button><button type="button" data-v="up" class="${currentCartridge.rating === 1 ? 'sel' : ''}">👍</button><button type="button" data-v="down" class="${currentCartridge.rating === -1 ? 'sel' : ''}">👎</button><button type="button" data-v="video" title="Filmpje (staand, 9:16) van je show om te delen">🎬 Filmpje voor Insta/TikTok</button></div></div>
         <div class="auto-level"><span>Versies</span>
           <div class="seg" id="autoVersions"><button type="button" data-v="prev">↩ Vorige versie</button><button type="button" data-v="next">🎲 Nieuwe versie</button><button type="button" data-v="fav">⭐ Bewaar deze</button>${(currentCartridge.autoFavs || []).map((f, i) => `<button type="button" data-v="f${i}" title="Terug naar deze versie">⭐ ${f.name}</button>`).join('')}</div></div>
         <div class="auto-level"><span>Hoe druk?</span>
@@ -6421,7 +6485,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         <div id="autoReport"></div>
         <div class="auto-actions">
           <button type="button" class="inspector-mini-btn" id="autoVariant" ${on ? '' : 'disabled'} title="Andere kleurschaal (bij kracht) of ander palet. De animaties blijven de muziek volgen.">🎨 Andere kleuren</button>
-          <button type="button" class="inspector-mini-btn" id="autoRedo" ${on ? '' : 'disabled'}>↻ Opnieuw beluisteren</button>
+          <button type="button" class="inspector-mini-btn" id="autoRedo" ${on ? '' : 'disabled'}>↻ Opnieuw maken</button>
           <button type="button" class="inspector-mini-btn" id="autoOff" ${on ? '' : 'disabled'}>AUTO uitzetten (blokken blijven)</button>
           <button type="button" class="inspector-mini-btn" id="autoClear" ${on ? '' : 'disabled'}>AUTO-blokken wissen</button>
         </div>
@@ -6888,10 +6952,10 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     w(36,'data'); v.setUint32(40, n * 4, true);
     const L = buffer.getChannelData(0);
     const R = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : L;
-    let o = 44;
-    for(let i = 0; i < n; i++){
-      let s = Math.max(-1, Math.min(1, L[i])); v.setInt16(o, s < 0 ? s * 32768 : s * 32767, true); o += 2;
-      s = Math.max(-1, Math.min(1, R[i])); v.setInt16(o, s < 0 ? s * 32768 : s * 32767, true); o += 2;
+    const pcm = new Int16Array(out, 44, n * 2);              // in één keer schrijven (veel sneller dan stukje per stukje)
+    for(let i = 0, o = 0; i < n; i++, o += 2){
+      let s = L[i]; s = s > 1 ? 1 : s < -1 ? -1 : s; pcm[o] = s < 0 ? s * 32768 : s * 32767;
+      s = R[i]; s = s > 1 ? 1 : s < -1 ? -1 : s; pcm[o + 1] = s < 0 ? s * 32768 : s * 32767;
     }
     return new Blob([out], {type:'audio/wav'});
   }
@@ -6985,7 +7049,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       }else if(fam === 'ledstrip'){
         normalizeLed(c);
         const isPaint = c.pattern === 'paint';
-        const row = ['L', ms(c.start), ms(c.dur), c.pattern, Math.round(c.speed), Math.round(c.bright * mixOf(c.lane) / 100), (c.reverse ? 1 : 0) | (COVER_LANES.has(c.lane) ? 2 : 0),
+        const row = ['L', ms(c.start), ms(c.dur), c.pattern, Math.round(c.speed), Math.round(c.bright * mixOf(c.lane) / 100), (c.reverse ? 1 : 0) | (COVER_LANES.has(c.lane) && !c.under ? 2 : 0) | (c.under ? 4 : 0),
           Math.round(c.zoneFrom), Math.round(c.zoneTo), ms(c.fadeIn), ms(c.fadeOut), isPaint ? 0 : c.stops.length];
         if(isPaint){
           row.push(c.anim);
@@ -7036,19 +7100,20 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   }
 
   // alle bestanden van de open show (performance.txt, cover, wav's), paden relatief t.o.v. shows/<slug>/
+  const WAV_CACHE = new WeakMap();   // liedje -> klaar WAV-bestand (zelfde liedje = niet opnieuw omzetten)
   async function buildExportFiles(){
     const songs = currentCartridge.songs || [];
     const accent = (currentCartridge.accent && /^#[0-9a-f]{6}$/i.test(currentCartridge.accent)) ? currentCartridge.accent : await autoAccent();
     const slug = [slugify(currentCartridge.artist || ''), slugify(currentCartridge.title || '')].filter(Boolean).join('-') || 'show';
     const files = [];
     files.push({name: 'performance.txt', blob: new Blob([buildEspText(accent)], {type:'text/plain'})});
-    files.push({name: 'cover.jpg', blob: await makeCoverBlob(accent)});
+    // hoes en alle liedjes TEGELIJK klaarmaken; een liedje dat al eens omgezet is, wordt hergebruikt
     let missing = 0;
-    for(let i = 0; i < songs.length; i++){
-      const buf = audioBuffers[songs[i].id];
-      if(!buf){ missing++; continue; }
-      files.push({name: (i + 1) + '.wav', blob: bufferToWav(await to44100(buf))});
-    }
+    const jobs = songs.map((sg, i) => { const buf = audioBuffers[sg.id]; if(!buf){ missing++; return null; }
+      let p = WAV_CACHE.get(buf); if(!p){ p = to44100(buf).then(bufferToWav); WAV_CACHE.set(buf, p); }
+      return p.then(blob => ({name: (i + 1) + '.wav', blob})); });
+    const [cover, ...wavs] = await Promise.all([makeCoverBlob(accent), ...jobs.filter(Boolean)]);
+    files.push({name: 'cover.jpg', blob: cover}, ...wavs);
     return {slug, files, wavCount: files.length - 2, missing};
   }
   async function writeShowToDir(root, slug, files){
@@ -7501,7 +7566,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSafe" ${st.safeLight ? 'checked' : ''}> 🛡 Veilig licht</label></div>
         <div class="auto-level"><span>Extra</span><label class="safe-toggle"><input type="checkbox" id="raWow" ${st.autoWow ? 'checked' : ''}> 💥 WOW-drops</label>
           <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSpace" ${st.autoSpace ? 'checked' : ''}> 🔊 3D-geluid</label>
-          <label class="safe-toggle" style="margin-left:10px"><input type="checkbox" id="raSling" ${st.autoSlingers ? 'checked' : ''}> 🎉 Slingers</label><label class="safe-toggle" style="margin-left:10px">💨 Rook <select id="raRook">${ROOK_MODES.map(m => `<option value="${m[0]}" ${rookMode(st) === m[0] ? 'selected' : ''}>${m[1]}</option>`).join('')}</select></label></div>
+          </div>
         <div class="led-cap" style="margin-top:6px">Alles staat al op het spectaculairst. Je kan gewoon op de knop drukken.</div>
         </div>
         <div class="auto-actions"><button type="button" class="inspector-mini-btn" data-x>Annuleren</button><button type="button" class="auto-big on" id="raGo">${ui.go || '⚡ Opnieuw maken'}</button></div></div>`;
@@ -7513,7 +7578,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       m.querySelectorAll('.seg[data-key]').forEach(g => g.addEventListener('click', e => { const bt = e.target.closest('button'); if(!bt) return;
         g.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === bt)); const k = g.dataset.key, v = bt.dataset.v;
         st[k] = (k === 'autoLevel' || k === 'autoPulse' || k === 'autoSens') ? +v : v; }));
-      m.querySelector('#raGo').addEventListener('click', () => { st.autoDensity = +m.querySelector('#raDens').value; st.autoLead = m.querySelector('#raLead').checked; st.safeLight = m.querySelector('#raSafe').checked; st.autoWow = m.querySelector('#raWow').checked; st.autoSpace = m.querySelector('#raSpace').checked; st.autoSlingers = m.querySelector('#raSling').checked; st.autoRook = m.querySelector('#raRook').value; done(st); });
+      m.querySelector('#raGo').addEventListener('click', () => { st.autoDensity = +m.querySelector('#raDens').value; st.autoLead = m.querySelector('#raLead').checked; st.safeLight = m.querySelector('#raSafe').checked; st.autoWow = m.querySelector('#raWow').checked; st.autoSpace = m.querySelector('#raSpace').checked; done(st); });
     });
   }
 
@@ -7603,7 +7668,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v86';
+  const EDITOR_VERSION = 'v87';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -9716,7 +9781,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       ['autoBtn', '<b>AUTO</b> luistert naar je liedje en maakt zelf een volledige lichtshow: rustige stukken zacht, opbouw steeds feller, drops ontploffen. Eén klik is genoeg.'],
       ['autoBtn', 'In het AUTO-venster kies je de <b>stijl</b> (club, chill, romantisch…), het <b>kleurpalet</b>, hoe <b>druk</b> het mag zijn, en de schuif <b>Rustig ↔ Gek</b>.'],
       ['autoBtn', '<b>Extra</b>: 💥 WOW-drops (drops nog groter), 🎁 Verras me (willekeurige stijl), 👍/👎 (AUTO onthoudt wat je mooi vindt), 🧠 Zoals ik het mooi vind, 🎬 filmpje voor Insta/TikTok.'],
-      ['autoBtn', '<b>Versies</b>: 🎲 Nieuwe versie probeert iets anders, ↩ gaat terug, ⭐ bewaart een versie die je mooi vindt. <b>↻ Opnieuw beluisteren</b> laat je eerst alle instellingen kiezen.'],
+      ['autoBtn', '<b>Versies</b>: 🎲 Nieuwe versie probeert iets anders, ↩ gaat terug, ⭐ bewaart een versie die je mooi vindt. <b>↻ Opnieuw maken</b> laat je eerst alle instellingen kiezen.'],
       ['toolTpl', '<b>Sjablonen</b>: kant-en-klare sferen (verjaardag, filmavond, kerst, gamen…). Klik er één en AUTO maakt de show in die stijl.']]},
     {t: '🎛️ Zelf aanpassen', s: [
       ['timelineOuter', 'Dit is de <b>tijdlijn</b>. Elke balk is een lichtblok. Sleep een blok om het te verschuiven, sleep de randen om het langer/korter te maken. Klik erop om het aan te passen.'],
