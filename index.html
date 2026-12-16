@@ -6153,6 +6153,26 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   const AUTO_DEFAULTS = {autoStyle: 'party', autoWheel: '', autoDensity: 100, autoLevel: 2, autoColorMode: 'muziek', autoPulse: 3, autoSens: 2,
     autoLayout: 'vol', autoLead: false, safeLight: false, autoWow: true, autoSpace: true, autoSlingers: false, autoRook: 'alles'};
   function fillAutoDefaults(c){ Object.entries(AUTO_DEFAULTS).forEach(([k, v]) => { if(c[k] === undefined) c[k] = v; }); return c; }
+  // 🔊 VOLUME: normaal 70 %, op de drops (de grote momenten) even naar 100 %. Eigen volumeblokken van jou blijven staan.
+  function autoVolume(sc, an){
+    const tr = sc.trimOffset || 0, a0 = sc.start, a1 = sc.start + sc.dur, bl = an.beatLen || 0.5, LOW = 70, HIGH = 100;
+    if(currentCartridge.cues.some(c => !c.auto && familyOf(c.lane) === 'volume' && c.start < a1 && c.start + c.dur > a0)) return;
+    ensureLane('volume');
+    const abs = t => sc.start + t - tr, segs = [];
+    (an.sections || []).forEach(x => { const s0 = Math.max(a0, abs(x.t0)), s1 = Math.min(a1, abs(x.t1)); if(s1 - s0 < 0.05) return;
+      const lv = x.type === 'drop' ? HIGH : LOW, last = segs[segs.length - 1];
+      if(last && last.lv === lv && Math.abs(last.z - s0) < 0.3) last.z = s1; else segs.push({a: s0, z: s1, lv}); });
+    if(!segs.length) segs.push({a: a0, z: a1, lv: LOW});
+    segs[0].a = a0; segs[segs.length - 1].z = a1;
+    for(let i = 1; i < segs.length; i++) segs[i].a = segs[i - 1].z;          // geen gaatjes ertussen
+    const put = (st, d, v0, v1) => { if(d < 0.05) return; currentCartridge.cues.push({id: uid(), lane: 'volume', kind: 'volume', start: st, dur: d, label: '', startVolume: v0, endVolume: v1, auto: true}); };
+    segs.forEach((g, i) => {
+      const prev = segs[i - 1], up = g.lv === HIGH && prev && prev.lv === LOW, down = g.lv === LOW && prev && prev.lv === HIGH;
+      const ramp = up ? Math.min(0.25, (g.z - g.a) / 4) : down ? Math.min(2 * bl, (g.z - g.a) / 2) : 0;   // snel omhoog op de drop, rustig terug
+      if(ramp > 0.05){ put(g.a, ramp, prev.lv, g.lv); put(g.a + ramp, g.z - g.a - ramp, g.lv, g.lv); }
+      else put(g.a, g.z - g.a, g.lv, g.lv);
+    });
+  }
   async function runAuto(opts = {}){
     fillAutoDefaults(currentCartridge);
     if(autoBusy) return lastAutoReport;
@@ -6170,7 +6190,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       }
       setAutoStatus('Lichtshow ontwerpen…');
       await yieldUI();
-      currentCartridge.cues = currentCartridge.cues.filter(c => !(c.auto && (familyOf(c.lane) === 'ledstrip' || familyOf(c.lane) === 'space' || familyOf(c.lane) === 'roomfx')));
+      currentCartridge.cues = currentCartridge.cues.filter(c => !(c.auto && (familyOf(c.lane) === 'ledstrip' || familyOf(c.lane) === 'space' || familyOf(c.lane) === 'roomfx' || familyOf(c.lane) === 'volume')));
       const extraOpts = {slingersDone: false};
       const manualPaints = currentCartridge.cues.filter(c => familyOf(c.lane) === 'ledstrip' && c.pattern === 'paint').length;
       let budgetLeft = Math.max(0, ESP_MAX_CUES - 6 - currentCartridge.cues.length);
@@ -6219,6 +6239,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           });
         }
         res.cues.forEach(c => currentCartridge.cues.push(c));
+        autoVolume(sc, an);
         budgetLeft -= res.cues.length; paintLeft -= res.paints; durLeft -= sc.dur;
         shownAn.set(sc.songId, an);
         report.push({name: song.name, an, pal, made: res.cues.length, wanted: res.total, sc, songId: sc.songId, genre: res.genre, styleKey: res.styleKey});
@@ -7612,7 +7633,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v84';
+  const EDITOR_VERSION = 'v85';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
