@@ -5377,41 +5377,6 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         }
       });
 
-      /* ---- Lead-laag: het hoofdding (zang/melodie) als gloeiende vlek die meebeweegt met de toonhoogte ---- */
-      if(LEAD_ON){
-        const leadCol = byMusic ? '#1A3CFF' : (byForce ? ['#FFC070', '#70E0FF', '#E0FF60', '#FF90D0'][o.heat % 4] : mixHex(Cs[3], '#FFFFFF', 0.2));
-        const units = [];
-        idx.forEach(i => {
-          for(let hh = 0; hh < 2; hh++){
-            const a = beats[i] + hh * b / 2, z = a + b / 2;
-            if(a >= t1) break;
-            const lo = leadOver(an, a, Math.min(z, t1));
-            if(lo.frac < 0.5){ units.push(null); continue; }
-            units.push({a, z: Math.min(z, t1), lvl: lo.lvl, pitch: lo.pitch});
-          }
-        });
-        // aaneensluitende stukjes met (bijna) dezelfde hoogte en sterkte samenvoegen tot één blok
-        const merged = [];
-        units.forEach(u => {
-          const m = merged[merged.length - 1];
-          if(u && m && !m.closed && Math.abs(u.pitch - m.pitch) < 0.08 && Math.abs(u.lvl - m.lvl) < 0.15 && Math.abs(u.a - m.z) < 0.02){ m.z = u.z; m.lvlSum += u.lvl; m.pSum += u.pitch; m.n++; }
-          else if(u) merged.push({a: u.a, z: u.z, lvl: u.lvl, pitch: u.pitch, lvlSum: u.lvl, pSum: u.pitch, n: 1});
-          else if(m) m.closed = true;
-        });
-        merged.forEach(m => {
-          const lv = m.lvlSum / m.n, pt = m.pSum / m.n;
-          const pos = 0.22 + 0.56 * pt, w = 0.04 + 0.07 * lv;                // hogere noot = verder naar rechts, luider = breder
-          const vc = wheelAt(m.a, 4);
-          const col = byMusic ? mixHex(darken(vc, 0.25), mixHex(vc, '#FFFFFF', 0.3), pt)   // zang = een andere kleur dan de achtergrond, hoge noten lichter
-                              : mixHex(leadCol, Cs[1], 0.35 * (1 - pt));
-          const dur = m.z - m.a;
-          add(68, 'led-lead', m.a, dur + 0.04, {pattern:'gradient', bright: Math.round(35 + 40 * lv), react: o.pulse ? 20 : 0,
-            zoneFrom: Math.max(0, Math.round((pos - w) * 100)), zoneTo: Math.min(100, Math.round((pos + w) * 100)),
-            stops: [{p:0, c:BLACK}, {p:0.3, c:col}, {p:0.5, c:mixHex(col, '#FFFFFF', 0.1)}, {p:0.7, c:col}, {p:1, c:BLACK}],
-            fadeIn: Math.min(0.08, dur / 3), fadeOut: Math.min(0.12, dur / 3)});
-        });
-      }
-
       /* ---- Bmmm-laag: bij een aangehouden bastoon gaat de strip mee aan en zwelt hij mee ---- */
       SUS.forEach(s => {
         const a = Math.max(s.t0, t0), z = Math.min(s.t1, t1);
@@ -5845,6 +5810,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     if(st === 'techno' || (bpm >= 118 && bpm <= 140 && drops >= 2)) return {name: 'EDM / dance', style: 'club'};
     if(st === 'rock') return {name: 'Rock', style: 'concert'};
     if(st === 'hiphop') return {name: 'Hiphop / rap', style: 'party'};
+    if(bpm < 88 && avg < 0.45 && !drops) return {name: 'Liefdeslied / ballad', style: 'romantisch'};
     if(bpm < 95 && avg < 0.45) return {name: 'Ballad / rustig', style: 'chill'};
     if(drops >= 1 && avg > 0.55) return {name: 'Dance-pop', style: 'party'};
     return {name: 'Pop', style: 'concert'};
@@ -5988,13 +5954,6 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
             add('led-hits', t1, 0.6, {pattern: 'solid', stops: [{p: 0, c: sig[0]}], bright: 100, fadeIn: 0.005, fadeOut: 0.5});
             add('led-fx', t1 + 0.02, 1, {pattern: 'paint', anim: 'explode', pix: pixRadial(sig[1], sig[0]), speed: 60, bright: 95, fadeOut: 0.6}); }
           run = -1; } } }
-    // 7. solo (veel hoge tonen in een niet-rustig stuk, zonder zang) = snelle lopende lichtjes
-    if(an.beats && an.hiB){ const ldAt = t => leadOver(an, t, t + bl * 2).frac;
-      let cnt = 0;
-      for(let i = 0; i < an.beats.length && cnt < 60; i += 2){ const t = an.beats[i], sec = secs.find(x => t >= x.t0 && t < x.t1);
-        if(!sec || sec.type === 'calm' || sec.type === 'break') continue;
-        if(an.hiB[i] > 0.8 && (an.loudB ? an.loudB[i] > 0.45 : true) && ldAt(t) < 0.3){ cnt++;
-          add('led-x', abs(t), bl * 2, {pattern: 'paint', anim: 'move', pix: pixTwinComet(sig[i % 2], 6), speed: 120, bright: 75, reverse: (i / 2) % 2 === 1, fadeOut: bl * 0.4}); } } }
     // 9. filmische intro: de eerste 5 seconden komt het licht langzaam op
     const I = Math.min(5, sc.dur * 0.1);
     cues.forEach(c => { if(!isLedLane(c) || c.start >= sc.start + I) return; const k = Math.max(0, c.start - sc.start) / I; c.bright = Math.max(4, Math.round((c.bright || 100) * (0.15 + 0.85 * k))); });
@@ -6065,6 +6024,31 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   // 🎤 ALS HET BESTE CONCERT: zolang er muziek is, leeft de HELE strip. Twee regels, als laatste stap:
   //  1. geen licht dat stil blijft staan: lange stilstaande blokken worden een traag bewegend verloop
   //  2. waar een deel van de strip donker valt terwijl er muziek is, komt er een bewegende gloed onder (in de kleuren van dat moment)
+  // 🏃 MEER BEWEGING: over de hele strip lopen kometen (geen plekje per instrument), in de kleuren van dat moment.
+  //  drop/hoog: elke maat, couplet/opbouw: om de 2 maten. Eén keer de strip over per stuk, wisselende richting.
+  function addMotion(cues, an, sc){
+    const tr = sc.trimOffset || 0, a0 = sc.start, a1 = sc.start + sc.dur, bl = an.beatLen || 0.5, bl4 = bl * 4, N = 50;
+    const hx = h => { const c = hsvToRgb(((h % 1) + 1) % 1, 1, 1); return rgbToHex(c[0], c[1], c[2]); };
+    const leds = cues.filter(c => isLedLane(c));
+    const hueAt = (a, b) => { let x = 0, y = 0;
+      leds.forEach(c => { if(c.start >= b || c.start + c.dur <= a) return; const w = Math.min(b, c.start + c.dur) - Math.max(a, c.start);
+        const cols = c.pattern === 'paint' ? (c.pix || []).filter(q => q && q.toUpperCase() !== PAINT_OFF) : (c.stops || []).map(q => q.c);
+        cols.slice(0, 8).forEach(q => { const v = rgbToHsv(...hexToRgb(q)); if(v[1] < 0.3) return; x += Math.cos(v[0] * 2 * Math.PI) * w; y += Math.sin(v[0] * 2 * Math.PI) * w; }); });
+      return (x || y) ? (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1 : 0.9; };
+    let n = 0;
+    (an.sections || []).forEach(x => {
+      if(x.type === 'calm' || x.type === 'break' || x.type === 'intro' || x.type === 'outro') return;
+      const every = (x.type === 'drop' || x.type === 'high') ? bl4 : bl4 * 2, len = bl4;
+      for(let t = sc.start + x.t0 - tr; t + len <= Math.min(a1, sc.start + x.t1 - tr) + 0.01; t += every){
+        if(t < a0) continue;
+        if(cues.some(c => c.showcase && c.anim !== 'lightning' && c.start < t + len && c.start + c.dur > t)) continue;   // tijdens een groot moment niet
+        const h = hueAt(t, t + len) + (n % 2 ? 0.06 : -0.06), v = Math.max(0.05, Math.min(1, ((N + 10) / len - 1) / 29));   // precies 1 keer de strip over in 1 maat
+        const c = mkLed('led-x', t, len, {pattern: 'paint', anim: 'move', pix: pixTwinComet(hx(h), 9), speed: Math.round(v * 100),
+          bright: x.type === 'drop' ? 90 : 72, reverse: n % 2 === 1, fadeOut: bl * 0.5});
+        c.auto = true; c.motion = true; cues.push(c); n++;
+      }
+    });
+  }
   function concertFill(cues, an, sc){
     const tr = sc.trimOffset || 0, a0 = sc.start, a1 = sc.start + sc.dur, bl = an.beatLen || 0.5, bl4 = bl * 4, secs = an.sections || [];
     const led = () => cues.filter(c => isLedLane(c) && c.start < a1 && c.start + c.dur > a0);
@@ -6232,7 +6216,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       const seed = currentCartridge.autoSeed || 1;
       LED_LAYERS.forEach(l => ensureLane(l[0]));
       const report = [];
-      const PULSE_AMT = [0, 0.55, 1, 1.4][currentCartridge.autoPulse === undefined ? 2 : currentCartridge.autoPulse];
+      const PULSE_AMT = 1.4;   // reageren op geluidjes: altijd sterk
       const pulseList = [];
       for(const sc of songCues){
         const song = songById(sc.songId), an = editedAnalysis(sc.songId);
@@ -6242,23 +6226,21 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         const rnd = rng((strSeed(sc.id) ^ Math.imul(seed, 2654435761)) >>> 0);
         const pal = pickPalette(an, rnd, currentCartridge.autoPalette);
         if(!currentCartridge.autoV8){ currentCartridge.autoColorMode = 'muziek'; currentCartridge.autoV8 = true; }   // eenmalig naar de nieuwe kleuren
-        let lv = currentCartridge.autoLevel === undefined ? 1 : currentCartridge.autoLevel;
-        let sens = currentCartridge.autoSens === undefined ? 2 : currentCartridge.autoSens;
-        // STIJL (Club, Concert, Chill, Romantisch, Party, of Auto = herkend genre) en PALET
-        const genre = guessGenre(an), styleKey = (currentCartridge.autoStyle || 'eigen') === 'auto' ? genre.style : (currentCartridge.autoStyle || 'eigen');
-        const SP = AUTO_STYLES[styleKey];
-        if(SP){ lv = SP.L; sens = SP.sens; }
-        const dens = currentCartridge.autoDensity === undefined ? 50 : currentCartridge.autoDensity;
-        if(dens >= 75){ lv = 2; sens = 2; } else if(dens <= 20){ lv = 0; sens = Math.min(sens, 1); }
-        const wheel = AUTO_PALETTES[currentCartridge.autoWheel] || (SP && SP.wheel ? AUTO_PALETTES[SP.wheel] : null);
-        const res = genSongShow(an, sc, pal, rnd, share, pShare, {L: lv, layout: currentCartridge.autoLayout || 'midden', safe: !!currentCartridge.safeLight,
-          sens, colorMode: currentCartridge.autoColorMode || 'muziek', heat: currentCartridge.autoHeat || 0,
-          lead: currentCartridge.autoLead !== false, pulse: PULSE_AMT > 0, wheel: wheel ? wheel.c : null,
+        // ELK LIEDJE ZIJN EIGEN INSTELLINGEN: stijl, palet en gekheid komen uit de muziek zelf (een rustig liefdeslied
+        // krijgt iets anders dan een gek feestnummer). Reageren = sterk, gevoeligheid = alles, volle strip: altijd.
+        const genre = guessGenre(an), styleKey = genre.style, SP = AUTO_STYLES[styleKey];
+        const lv = SP.L, sens = 2;
+        const dens = {club: 100, party: 100, concert: 85, chill: 60, romantisch: 55}[styleKey] || 85;
+        const wheel = SP.wheel ? AUTO_PALETTES[SP.wheel] : null;
+        const res = genSongShow(an, sc, pal, rnd, share, pShare, {L: lv, layout: 'vol', safe: false,
+          sens, colorMode: 'muziek', heat: currentCartridge.autoHeat || 0,
+          lead: false, pulse: true, wheel: wheel ? wheel.c : null,
           songHue: ((strSeed(sc.songId + ':' + seed) % 41) - 20) + (seed - 1) * 23});
         autoPolishSong(res.cues, an, sc, styleKey, dens, rnd);
-        autoExtras(res.cues, an, sc, rnd, Object.assign(extraOpts, {wow: !!currentCartridge.autoWow, style: styleKey, space: !!currentCartridge.autoSpace, slingers: false, rook: 'uit'}));   // slingers en rook zet je zelf, nooit AUTO
+        autoExtras(res.cues, an, sc, rnd, Object.assign(extraOpts, {wow: true, style: styleKey, space: true, slingers: false, rook: 'uit'}));   // slingers en rook zet je zelf, nooit AUTO
         const nwT = nwSnap(res.cues);
         tameRunners(res.cues, an, sc, rnd);
+        addMotion(res.cues, an, sc);                                // 🏃 meer lopende dingen over de hele strip
         noWhite(res.cues.filter(isLedLane), () => 0.85, nwChanged(res.cues, nwT).filter(isLedLane));   // nog eens wit-controle, alleen waar lichtjes verlengd zijn
         addShowcase(res.cues, an, sc);                              // ✨ grote momenten als laatste (fel, eigen kleuren)
         concertFill(res.cues, an, sc);                              // 🎤 nooit een donker stuk strip zolang er muziek is, nooit stilstaand licht
@@ -6442,7 +6424,9 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     await saveEdits(sid, {sections: secs}, false);
   }
 
-  function openAutoPanel(){
+  function openAutoPanel(){ return;   // geen AUTO-scherm meer: AUTO beslist alles zelf
+  }
+  function openAutoPanelOld(){
     let panel = $('autoPanel');
     if(panel) panel.remove();
     panel = document.createElement('div');
@@ -7544,6 +7528,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   }
   // Instellingen kiezen vóór AUTO opnieuw maakt (zelfde keuzes als in het AUTO-venster)
   function askAutoSettings(base, single, ui){
+    // geen instellingen-scherm meer: AUTO kiest per liedje zelf (stijl, palet, gekheid) en de rest staat altijd op het spectaculairste
+    return Promise.resolve(Object.assign({keep: false}, AUTO_DEFAULTS, {autoSlingers: false, autoRook: 'uit', autoLead: false}));
     ui = ui || {};
     return new Promise(resolve => {
       const b = fillAutoDefaults(Object.assign({}, base || {})), st = {keep: !single, autoStyle: b.autoStyle, autoWheel: b.autoWheel, autoDensity: b.autoDensity,
@@ -7668,7 +7654,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v87';
+  const EDITOR_VERSION = 'v88';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -7995,7 +7981,11 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     try{ if(localStorage.getItem('rig-simple')) setSimple(true); }catch(e){}
     drawMiniMap();
   }, 0);
-  $('autoBtn').addEventListener('click', openAutoPanel);
+  $('autoBtn').addEventListener('click', async () => {      // ⚡ één klik = show maken, geen instellingen-scherm
+    currentCartridge.autoMode = true; currentCartridge.autoSeed = (currentCartridge.autoSeed || 0) + 1;   // elke klik een nieuwe versie
+    const rep = await runAuto();
+    if(rep && rep.length){ toast('⚡ Show gemaakt — ' + rep.filter(r => !r.missing).map(r => r.name + ': ' + ((AUTO_STYLES[r.styleKey] || {}).name || '')).join(', '), 4500); }
+  });
   if(/[?&]mic=1/.test(location.search)) setTimeout(() => { openLivePanel(); toast('Tik op 🎤 om de telefoonmicrofoon te gebruiken', 6000); }, 800);
   $('fxBtn').addEventListener('click', openFxLibrary);
   $('podiumBtn').addEventListener('click', openPodium);
