@@ -1523,7 +1523,9 @@ button:focus-visible,
 }
 
 /* ---------- ADD MENU ---------- */
-.lane[hidden],.lane-tag[hidden]{display:none !important;}
+.lane[hidden],.lane-tag[hidden],.lane.grp-hidden,.lane-tag.grp-hidden{display:none !important;}
+.auto-sum-lane{overflow:hidden;background:linear-gradient(90deg,rgba(255,61,154,.06),rgba(47,168,255,.06));}
+.auto-sum-tag .n{font-weight:700;}
 .inspector select{
   width:100%;
   background:var(--panel);
@@ -2304,8 +2306,8 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       I('audio-silence','Stilte','volume',2,{lane:'volume', tag:'STILTE', props:{startVolume:0,endVolume:0}})
     ]},
     {id:'room', icon:'🎉', name:'In de kamer', items:[
-      I('room-slingers','Slingers vallen','roomfx',1.5,{lane:'room-fx', tip:'Het luikje aan het plafond gaat open: de slingers vallen (servo op GPIO 47)', props:{fx:'slingers'}}),
-      I('room-rook','Rookstoot','roomfx',3,{lane:'room-fx', tip:'De rookmachine geeft een stoot rook (een servo drukt op het knopje van de afstandsbediening)', props:{fx:'rook'}})
+      I('room-slingers','Slingers vallen','roomfx',1.5,{lane:'room-sl', tip:'Het luikje aan het plafond gaat open: de slingers vallen (servo op GPIO 47)', props:{fx:'slingers'}}),
+      I('room-rook','Rookstoot','roomfx',3,{lane:'room-rk', tip:'De rookmachine geeft een stoot rook (een servo drukt op het knopje van de afstandsbediening)', props:{fx:'rook'}})
     ]},
     {id:'space', icon:'🔊', name:'3D-geluid', items:[
       I('sp-8d','8D: geluid draait rond','space',8,{lane:'space3d', tip:'Het geluid draait langzaam van links naar rechts en terug', props:{mode:'8d', period:4}}),
@@ -2340,7 +2342,9 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     'led-x':       { title:'💡 Extra',    family:'ledstrip', color:'ledstrip' },
     'led-bass':    { title:'💡 Bmmm',     family:'ledstrip', color:'ledstrip' },
     'space3d':     { title:'🔊 3D-geluid', family:'space', color:'speaker' },
-    'room-fx':     { title:'🎉 In de kamer', family:'roomfx', color:'output' }
+    'room-fx':     { title:'🎉 In de kamer', family:'roomfx', color:'output' },
+    'room-sl':     { title:'🎉 Slingers', family:'roomfx', color:'output' },
+    'room-rk':     { title:'💨 Rook', family:'roomfx', color:'magenta' }
   };
   // 3D-geluid: welke soorten er zijn (de RIG kent ze met dit nummer)
   const SPACE_MODES = [['8d', '8D: draait rond'], ['lr', 'Schuif links → rechts'], ['rl', 'Schuif rechts → links'], ['ping', 'Pingpong op de beat'],
@@ -2445,7 +2449,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
           endVolume: core.family === 'volume' ? 100 : undefined,
           color: core.family === 'lighting' ? '#4D8BFF' : undefined,
           colors: core.family === 'ledstrip' ? ['#4D8BFF','#B388FF','#FF3D9A'] : undefined,
-          mode: core.family === 'space' ? '8d' : undefined, period: core.family === 'space' ? 4 : undefined, fx: core.family === 'roomfx' ? 'slingers' : undefined
+          mode: core.family === 'space' ? '8d' : undefined, period: core.family === 'space' ? 4 : undefined, fx: core.family === 'roomfx' ? (laneKey === 'room-rk' ? 'rook' : 'slingers') : undefined
         };
         currentCartridge.cues.push(cue);
         placeCueEl(cue);
@@ -2468,9 +2472,10 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         ensureLane(c.lane);
       }
     });
+    ROOM_LANES.forEach(k => ensureLane(k));                 // slingers + rook: altijd een eigen lijn
     document.querySelectorAll('.lane-tag[id^="tag-"]').forEach(tag=>{
       const key = tag.id.slice(4);
-      if(key === 'song') return;
+      if(key === 'song' || key === AUTO_SUM || ROOM_LANES.includes(key)) return;
       const lane = $('lane-' + key);
       const isUsed = used.has(key);
       tag.hidden = !isUsed;
@@ -2483,6 +2488,70 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
         // orphan lane without tag — remove
         lane.remove();
       }
+    });
+    applyLaneGroups();
+  }
+
+  /* ✨ Eén AUTO-lijn: alle licht/volume/3D-lijnen samen op 1 lijn (overzicht). Klik erop = alles gedetailleerd open/dicht.
+     Slingers en rook staan altijd op hun eigen 2 lijnen eronder. */
+  const AUTO_SUM = 'auto-sum';
+  const ROOM_LANES = ['room-sl', 'room-rk'];
+  let autoOpen = false;
+  try{ autoOpen = localStorage.getItem('rig-auto-open') === '1'; }catch(e){}
+  function isGroupedLane(key){ return key && key !== 'song' && key !== AUTO_SUM && !ROOM_LANES.includes(key) && key !== 'room-fx'; }
+  function ensureAutoSum(){
+    if($('lane-' + AUTO_SUM)) return;
+    const gutter = $('laneGutter'); if(!gutter || !laneTracksWrap) return;
+    const tag = document.createElement('div');
+    tag.className = 'lane-tag auto-sum-tag'; tag.id = 'tag-' + AUTO_SUM; tag.style.cursor = 'pointer';
+    tag.innerHTML = '<div class="n"></div><div class="d" style="background:linear-gradient(90deg,#FF3D9A,#FFD000,#2FA8FF)"></div>';
+    gutter.appendChild(tag);
+    const lane = document.createElement('div');
+    lane.className = 'lane auto-sum-lane'; lane.id = 'lane-' + AUTO_SUM; lane.style.cursor = 'pointer';
+    lane.title = 'Klik: alles van AUTO in detail tonen of weer samenvouwen';
+    const cv = document.createElement('canvas'); cv.id = 'autoSumCanvas';
+    cv.style.cssText = 'position:absolute;left:0;top:0;height:100%;pointer-events:none';
+    lane.appendChild(cv);
+    laneTracksWrap.appendChild(lane);
+    const toggle = ev => { ev.stopPropagation(); autoOpen = !autoOpen; try{ localStorage.setItem('rig-auto-open', autoOpen ? '1' : '0'); }catch(e){} applyLaneGroups(); };
+    tag.addEventListener('click', toggle); lane.addEventListener('click', toggle);
+  }
+  function applyLaneGroups(){
+    ensureAutoSum();
+    const gutter = $('laneGutter'); if(!gutter || !laneTracksWrap) return;
+    const keys = [...laneTracksWrap.querySelectorAll('.lane[data-lane]')].map(l => l.dataset.lane);
+    const grouped = keys.filter(isGroupedLane);
+    const order = ['song', AUTO_SUM, ...grouped, ...ROOM_LANES, ...keys.filter(k => k === 'room-fx')];
+    order.forEach(k => { const t = $('tag-' + k), l = $('lane-' + k); if(t) gutter.appendChild(t); if(l) laneTracksWrap.appendChild(l); });
+    const te = $('timelineEmpty'); if(te) laneTracksWrap.appendChild(te);
+    grouped.forEach(k => { const t = $('tag-' + k), l = $('lane-' + k);
+      if(t) t.classList.toggle('grp-hidden', !autoOpen); if(l) l.classList.toggle('grp-hidden', !autoOpen); });
+    const tag = $('tag-' + AUTO_SUM);
+    if(tag) tag.querySelector('.n').textContent = (autoOpen ? '▾ ' : '▸ ') + '✨ AUTO';
+    drawAutoSum();
+    if(typeof updateDenseLanes === 'function') updateDenseLanes();
+  }
+  let autoSumRaf = 0;
+  function drawAutoSum(){
+    if(autoSumRaf) return;
+    autoSumRaf = requestAnimationFrame(() => { autoSumRaf = 0;
+      const cv = $('autoSumCanvas'), lane = $('lane-' + AUTO_SUM); if(!cv || !lane) return;
+      const cues = (currentCartridge.cues || []).filter(c => isGroupedLane(c.lane));
+      const end = Math.max(1, ...(currentCartridge.cues || []).map(c => c.start + c.dur));
+      const W = Math.min(32000, Math.ceil(end * pxPerSec) + 2), H = Math.max(20, lane.clientHeight || 52);
+      cv.width = W; cv.height = H; cv.style.width = W + 'px';
+      const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
+      const rowsOf = {}; let nRows = 0;
+      cues.forEach(c => { if(!(c.lane in rowsOf)) rowsOf[c.lane] = nRows++; });
+      const rh = Math.max(2, Math.floor((H - 6) / Math.max(1, nRows)));
+      const colOf = c => { const f = familyOf(c.lane);
+        if(f === 'ledstrip'){ const st = c.stops && c.stops[0]; return (st && st.c) || c.color || laneHex(c.lane); }
+        if(f === 'volume') return '#7DFFB2';
+        return laneHex(c.lane); };
+      cues.forEach(c => { g.fillStyle = colOf(c); g.globalAlpha = c.under ? 0.45 : 0.9;
+        g.fillRect(Math.floor(c.start * pxPerSec), 3 + rowsOf[c.lane] * rh, Math.max(2, Math.ceil(c.dur * pxPerSec)), Math.max(1, rh - 1)); });
+      g.globalAlpha = 1;
+      if(!cues.length){ g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '12px sans-serif'; g.fillText('Nog niets van AUTO: druk op AUTO om een show te maken', 8, H / 2 + 4); }
     });
   }
 
@@ -2582,7 +2651,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   }
 
   function updateDenseLanes(){
-    const count = document.querySelectorAll('.lane:not([hidden])').length;
+    const count = document.querySelectorAll('.lane:not([hidden]):not(.grp-hidden)').length;
     document.body.classList.toggle('dense-lanes', count >= 8);
   }
 
@@ -2752,6 +2821,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   }
 
   function pushHistory(){
+    if(typeof drawAutoSum === 'function') drawAutoSum();
     if(historyLocked) return;
 
     const snapshot = historySnapshot();
@@ -5996,14 +6066,14 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
     // 🎉 slingers op de grootste drop (als het aanstaat; maar 1 keer per show)
     if(o.slingers && !o.slingersDone){ let best = null, bv = -1;
       secs.forEach((x, k) => { if(x.type !== 'drop') return; let e = 0, n = 0; (an.loudB || []).forEach((v, i) => { const tb = (an.beats || [])[i]; if(tb >= x.t0 && tb < x.t1){ e += v; n++; } }); const sc2 = n ? e / n : 0; if(sc2 >= bv){ bv = sc2; best = x; } });
-      if(best && inSong(abs(best.t0))){ cues.push({id: uid(), lane: 'room-fx', start: abs(best.t0), dur: 1.5, fx: 'slingers', auto: true}); o.slingersDone = true; } }
+      if(best && inSong(abs(best.t0))){ cues.push({id: uid(), lane: 'room-sl', start: abs(best.t0), dur: 1.5, fx: 'slingers', auto: true}); o.slingersDone = true; } }
     // 💨 rookstoten: op het begin van elke drop (en een opbouw-einde), minstens 45 s ertussen want de machine moet opwarmen
     if(o.rook && o.rook !== 'uit'){ if(o.rookLast === undefined) o.rookLast = -1e9;
       let big = null; if(o.rook === 'groot'){ let bv = -1; secs.forEach(x => { if(x.type !== 'drop') return; let e = 0, n = 0; (an.loudB || []).forEach((v, i) => { const tb = (an.beats || [])[i]; if(tb >= x.t0 && tb < x.t1){ e += v; n++; } }); if(n && e / n >= bv){ bv = e / n; big = x; } }); }
       secs.forEach(x => { const at = abs(x.type === 'drop' ? x.t0 : x.t1 - 2);
         const want = o.rook === 'groot' ? x === big : (x.type === 'drop' || (o.rook === 'alles' && x.type === 'build' && x.t1 - x.t0 > 6));
         if(want && inSong(at) && at - o.rookLast >= 45){
-          cues.push({id: uid(), lane: 'room-fx', start: at, dur: x.type === 'drop' ? 3 : 2, fx: 'rook', auto: true}); o.rookLast = at; } }); }
+          cues.push({id: uid(), lane: 'room-rk', start: at, dur: x.type === 'drop' ? 3 : 2, fx: 'rook', auto: true}); o.rookLast = at; } }); }
     // 🔊 3D-geluid (als het aanstaat): schuiven in de opbouw, pingpong in de drop, rondraaien in rustige stukken
     if(o.space){ const sp = (st, d, mode, period) => { if(!inSong(st) || d < 0.5) return; const c = {id: uid(), lane: 'space3d', start: st, dur: Math.min(d, songEnd - st - 0.1), mode, period, auto: true}; cues.push(c); };
       secs.forEach((x, k) => { const a = abs(x.t0), b = abs(x.t1), L = b - a;
@@ -7654,7 +7724,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
   });
 
   /* ===== VERSIE ===== */
-  const EDITOR_VERSION = 'v88';
+  const EDITOR_VERSION = 'v89';
   $('verLabel').textContent = 'versie ' + EDITOR_VERSION;
 
   /* ===== VR: show + muziek in één bestand voor de Quest, en weer terug ===== */
@@ -8312,6 +8382,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
 
   /* ---------------- CUES ---------------- */
   function renderCues(){
+    (currentCartridge.cues || []).forEach(c => { if(c.lane === 'room-fx') c.lane = c.fx === 'rook' ? 'room-rk' : 'room-sl'; });   // oude shows: naar hun eigen lijn
     document.querySelectorAll('.cue').forEach(c=>c.remove());
     buildRuler();
     (currentCartridge.cues || []).forEach(cue => {
@@ -8402,6 +8473,7 @@ body.simple-mode #toolPolish,body.simple-mode #toolScore,body.simple-mode #toolF
       el.style.left = (cue.start*pxPerSec)+'px';
       el.style.width = Math.max(familyOf(cue.lane)==='beat' ? 6 : 10, cue.dur*pxPerSec)+'px';
     });
+    drawAutoSum();
   }
 
 
